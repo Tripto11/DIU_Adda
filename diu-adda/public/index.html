@@ -91,16 +91,11 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 #emojiPanel.open button{opacity:1;transform:translateY(0) scale(1);animation:emojiPop .45s cubic-bezier(.22,1.5,.36,1) backwards;animation-delay:calc(var(--i,0)*22ms)}
 @keyframes emojiPop{from{opacity:0;transform:translateY(12px) scale(.5)}to{opacity:1;transform:translateY(0) scale(1)}}
 #emojiPanel button:hover{background:#ffffff22;transform:scale(1.22) translateY(-2px)}
-.meta{font-size:11px;opacity:.85;margin-top:4px;text-align:right}
+.senderLabel{font-size:11px;font-weight:800;letter-spacing:.04em;color:#5eead4;margin-bottom:3px;position:relative;z-index:1}
+.meta{font-size:11px;opacity:.75;margin-top:4px;text-align:right;position:relative;z-index:1}
+.bubble.them .meta{text-align:left}
 .tick{margin-left:6px;font-size:12px;opacity:.9;letter-spacing:-2px}
 .tick.seen{color:#60a5fa;font-weight:900;opacity:1;text-shadow:0 0 8px #3b82f688}
-.reactRow{display:flex;gap:4px;margin-top:4px;position:relative;z-index:1}
-.reactRow button{background:linear-gradient(145deg,#ffffff22,#ffffff0d);border:1px solid #ffffff24;backdrop-filter:blur(8px);border-radius:999px;cursor:pointer;font-size:14px;padding:2px 7px;transition:transform .28s cubic-bezier(.22,1.5,.36,1),background .25s}
-.reactRow button:hover{transform:scale(1.28) translateY(-2px);background:#ffffff33}
-.reactRow button:active{transform:scale(.92)}
-.reactionBadge{font-size:18px;margin-top:2px;min-height:0;position:relative;z-index:1}
-.reactionBadge.pop{animation:reactionPop .55s cubic-bezier(.22,1.6,.36,1) both}
-@keyframes reactionPop{0%{transform:scale(.3) rotate(-14deg);opacity:0}55%{transform:scale(1.45) rotate(6deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
 .tick{display:inline-block;transition:color .3s}
 .tick.pop{animation:tickPop .5s cubic-bezier(.22,1.6,.36,1) both}
 @keyframes tickPop{0%{transform:scale(.6)}55%{transform:scale(1.5)}100%{transform:scale(1)}}
@@ -147,7 +142,7 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),soundOn=true,msgEls={},tickEls={},pending=[],unseen=new Map(),msgData={},replying=null;
+const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),soundOn=true,tickEls={},pending=[],unseen=new Map(),msgData={},replying=null;
 const TOPICS=['CSE','EEE','BBA','Exam','Cha Adda','Music','Football','Movies','Books','Coding'];
 TOPICS.forEach(t=>{const b=document.createElement('button');b.className='topic';b.textContent=t;b.onclick=()=>{selectedTags.has(t)?selectedTags.delete(t):selectedTags.add(t);b.classList.toggle('on');};$('topics').appendChild(b);});
 const EMOJIS=['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','👏','🙏','💯','☕','🍵','⚽','🎵','📚','💻','🌙','✨','😴','🤣','😅','🥺','😜','🫡'];
@@ -166,24 +161,21 @@ function clearReply(){replying=null;$('replyPreview').classList.remove('open');}
 $('replyCancel').onclick=clearReply;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')clearReply();});
 function bubble(t,me,id,at,quote){hideIce();const d=document.createElement('div');d.className='bubble '+(me?'me':'them');let curId=id||null;
+if(!me){const sl=document.createElement('div');sl.className='senderLabel';sl.textContent='Stranger';d.appendChild(sl);}
 if(quote&&quote.text){const qb=document.createElement('div');qb.className='quoteBlock';const ql=document.createElement('b');ql.textContent='↩ '+(quote.mine?'You':'Stranger');const qt=document.createElement('span');qt.textContent=quote.text;qb.appendChild(ql);qb.appendChild(qt);d.appendChild(qb);}
 const span=document.createElement('div');span.textContent=t;d.appendChild(span);
 const meta=document.createElement('div');meta.className='meta';
-const metaTime=document.createElement('span');metaTime.textContent=new Date(at||Date.now()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'  · tap to copy';meta.appendChild(metaTime);
+const metaTime=document.createElement('span');metaTime.textContent=new Date(at||Date.now()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});meta.appendChild(metaTime);
 let tick=null;
 if(me){tick=document.createElement('span');tick.className='tick';tick.textContent='✓';tick.title='Sent';meta.appendChild(tick);if(curId)tickEls[curId]=tick;}
 d.appendChild(meta);
-const badge=document.createElement('div');badge.className='reactionBadge';d.appendChild(badge);
-if(curId){msgEls[curId]=badge;msgData[curId]={text:t,me:!!me};}
-d._setId=newId=>{curId=newId;msgEls[newId]=badge;msgData[newId]={text:t,me:!!me};if(tick)tickEls[newId]=tick;};
-const row=document.createElement('div');row.className='reactRow';
-const rb=document.createElement('button');rb.className='replyBtn';rb.textContent='↩ Reply';rb.title='Reply to this message';rb.onclick=ev=>{ev.stopPropagation();if(curId)setReply(curId);};row.appendChild(rb);
-['❤️','😂','👍','🔥'].forEach(e=>{const b=document.createElement('button');b.textContent=e;b.onclick=ev=>{ev.stopPropagation();popReaction(badge,e);if(curId)socket.emit('reaction',{id:curId,emoji:e});};row.appendChild(b);});d.appendChild(row);
+if(curId){msgData[curId]={text:t,me:!!me};}
+d._setId=newId=>{curId=newId;msgData[newId]={text:t,me:!!me};if(tick)tickEls[newId]=tick;};
 let suppressClick=false,pressTimer=null,startX=0,startY=0;
 d.addEventListener('pointerdown',ev=>{startX=ev.clientX;startY=ev.clientY;clearTimeout(pressTimer);pressTimer=setTimeout(()=>{if(curId){suppressClick=true;setReply(curId);}},550);});
 d.addEventListener('pointermove',ev=>{const dx=ev.clientX-startX,dy=ev.clientY-startY;if(Math.abs(dx)>10||Math.abs(dy)>10)clearTimeout(pressTimer);if(dx>55&&Math.abs(dy)<40&&curId){suppressClick=true;clearTimeout(pressTimer);setReply(curId);startX=ev.clientX;}});
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>d.addEventListener(ev,()=>clearTimeout(pressTimer)));
-d.title='Tap to copy · long-press or swipe right to reply';d.onclick=()=>{if(suppressClick){suppressClick=false;return;}navigator.clipboard&&navigator.clipboard.writeText(t);const old=metaTime.textContent;metaTime.textContent='Copied';setTimeout(()=>metaTime.textContent=old,1200);};
+d.title='Long-press or swipe right to reply';d.onclick=()=>{if(suppressClick){suppressClick=false;return;}navigator.clipboard&&navigator.clipboard.writeText(t);const old=metaTime.textContent;metaTime.textContent='Copied';setTimeout(()=>metaTime.textContent=old,1200);};
 $('messages').appendChild(d);scroll();
 if(!me&&curId){unseen.set(curId,d);requestAnimationFrame(checkSeen);}
 return d;}
@@ -197,27 +189,25 @@ $('messages').addEventListener('scroll',checkSeen);
 document.addEventListener('visibilitychange',checkSeen);
 window.addEventListener('focus',checkSeen);
 window.addEventListener('resize',checkSeen);
-function popReaction(badge,e){if(!badge)return;badge.textContent=e;badge.classList.remove('pop');void badge.offsetWidth;badge.classList.add('pop');}
 function scroll(){$('messages').scrollTo({top:$('messages').scrollHeight,behavior:'smooth'});}
-function waiting(){msgEls={};tickEls={};pending=[];unseen.clear();msgData={};clearReply();$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#94a3b8;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').classList.remove('gone');$('ice').innerHTML='';}
+function waiting(){tickEls={};pending=[];unseen.clear();msgData={};clearReply();$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#94a3b8;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').classList.remove('gone');$('ice').innerHTML='';}
 $('startBtn').onclick=()=>{showChat();waiting();socket.emit('start',{tags:[...selectedTags]});};
 $('nextBtn').onclick=()=>{waiting();socket.emit('next',{tags:[...selectedTags]});};
 $('leaveBtn').onclick=()=>{socket.emit('leave');showHome();};
 $('reportBtn').onclick=()=>{if(confirm('Report and block this stranger?'))socket.emit('report');};
 socket.on('waiting',waiting);
-socket.on('matched',d=>{matched=true;msgEls={};tickEls={};pending=[];unseen.clear();msgData={};clearReply();beep();$('messages').innerHTML='<div class="matchBurst">✨</div>';const card=document.querySelector('.chatCard');card.classList.remove('connected');void card.offsetWidth;card.classList.add('connected');$('status').textContent='Connected to a stranger';$('status').classList.remove('pop');void $('status').offsetWidth;$('status').classList.add('pop');setTimeout(()=>{const b=document.querySelector('.matchBurst');if(b)b.remove();},1100);sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
+socket.on('matched',d=>{matched=true;tickEls={};pending=[];unseen.clear();msgData={};clearReply();beep();$('messages').innerHTML='<div class="matchBurst">✨</div>';const card=document.querySelector('.chatCard');card.classList.remove('connected');void card.offsetWidth;card.classList.add('connected');$('status').textContent='Connected to a stranger';$('status').classList.remove('pop');void $('status').offsetWidth;$('status').classList.add('pop');setTimeout(()=>{const b=document.querySelector('.matchBurst');if(b)b.remove();},1100);sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
 $('ice').classList.remove('gone');$('ice').innerHTML='';icebreakers.forEach(q=>{const b=document.createElement('button');b.className='chip';b.textContent=q;b.onclick=()=>send(q);$('ice').appendChild(b);});$('input').focus();});
 socket.on('message',m=>{if(typeof m==='string')bubble(m,false);else bubble(m.text,false,m.id,m.at,m.quote);beep();});
-socket.on('sent',m=>{const p=pending.shift();if(p){if(p.el&&p.el._setId)p.el._setId(m.id);msgEls[m.id]=p.badge;tickEls[m.id]=p.tick;p.tick.textContent='✓';p.tick.title='Sent';}});
+socket.on('sent',m=>{const p=pending.shift();if(p){if(p.el&&p.el._setId)p.el._setId(m.id);tickEls[m.id]=p.tick;p.tick.textContent='✓';p.tick.title='Sent';}});
 socket.on('seen',d=>{const ids=d&&Array.isArray(d.ids)?d.ids:(d&&d.id?[d.id]:[]);ids.forEach(id=>{const tick=tickEls[id];if(tick){tick.textContent='✓✓';tick.classList.add('seen');tick.classList.remove('pop');void tick.offsetWidth;tick.classList.add('pop');tick.title='Seen';}});});
-socket.on('reaction',d=>{if(msgEls[d.id])popReaction(msgEls[d.id],d.emoji);});
 socket.on('typing',t=>{$('typing').innerHTML=t?'<span class="typingDots"><i></i><i></i><i></i></span><span>Stranger is typing…</span>':'';});
 socket.on('partner_left',()=>{matched=false;clearReply();$('status').textContent='Stranger left';sys('Stranger left the chat. Tap Next to meet someone new.');$('typing').innerHTML='';});
 socket.on('warning',t=>sys('⚠️ '+t));
 socket.on('banned',()=>{matched=false;sys('⛔ Temporarily banned for repeated abusive language. Try again after 10 minutes.');$('status').textContent='Banned';});
 socket.on('reported',()=>{showHome();alert('Reported and blocked. Thank you for keeping DIU_ADDA safe.');});
 socket.on('disconnect',()=>{if(!$('chatView').classList.contains('hidden'))sys('Connection lost. Reconnecting…');});
-function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a match first…');return;}const q=replying?{id:replying.id,text:replying.text,mine:replying.me}:null;const el=bubble(t,true,null,null,q);pending.push({el,badge:el.querySelector('.reactionBadge'),tick:el.querySelector('.tick')});socket.emit('message',q?{text:t,quoteId:q.id}:t);clearReply();socket.emit('typing',false);}
+function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a match first…');return;}const q=replying?{id:replying.id,text:replying.text,mine:replying.me}:null;const el=bubble(t,true,null,null,q);pending.push({el,tick:el.querySelector('.tick')});socket.emit('message',q?{text:t,quoteId:q.id}:t);clearReply();socket.emit('typing',false);}
 $('form').onsubmit=e=>{e.preventDefault();send($('input').value);$('input').value='';$('emojiPanel').classList.remove('open');};
 $('input').addEventListener('input',()=>{socket.emit('typing',true);clearTimeout(typingTimer);typingTimer=setTimeout(()=>socket.emit('typing',false),1200);});
 </script></body></html>
