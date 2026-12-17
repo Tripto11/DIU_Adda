@@ -44,11 +44,11 @@ p.lead{color:#cbd5e1cc;font-size:18px;line-height:1.6;max-width:520px;animation:
 .glass::before,.chatCard::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,#ffffff14 0%,transparent 32%,transparent 70%,#ffffff0a 100%);pointer-events:none;z-index:0}
 .glass>*{position:relative;z-index:1}
 @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-.bubble{position:relative;overflow:hidden;max-width:82%;padding:12px 16px;border-radius:20px;margin:10px 0;line-height:1.45;width:fit-content;border:1px solid #ffffff2b;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff3d,0 12px 30px #0006;animation:bubbleIn .5s cubic-bezier(.22,1.2,.36,1) backwards;transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s}
+.bubble{position:relative;overflow:hidden;max-width:80%;box-sizing:border-box;flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:12px 16px;border-radius:20px;margin:10px 0;line-height:1.45;width:fit-content;border:1px solid #ffffff2b;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff3d,0 12px 30px #0006;animation:bubbleIn .5s cubic-bezier(.22,1.2,.36,1) backwards;transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s}
 .bubble::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,#ffffff1a,transparent 45%);pointer-events:none}
 .bubble:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 #ffffff4d,0 18px 36px #0007}
 .them{background:linear-gradient(145deg,#ffffff24,#ffffff0d);border-bottom-left-radius:6px;transform-origin:bottom left}
-.me{background:linear-gradient(135deg,#312e81d9,#1e3a5fd9);margin-left:auto;border-bottom-right-radius:6px;transform-origin:bottom right}
+.me{background:linear-gradient(135deg,#312e81d9,#1e3a5fd9);margin-left:auto;align-self:flex-end;border-bottom-right-radius:6px;transform-origin:bottom right}
 @keyframes bubbleIn{from{opacity:0;transform:translateY(16px) scale(.94);}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 .safety{margin-top:22px;background:linear-gradient(150deg,#ffffff16,#ffffff07);border:1px solid #ffffff2b;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff38,0 18px 44px #0006;border-radius:20px;padding:16px 18px;color:#cbd5e1;line-height:1.55;font-size:14px;animation:fadeUp .9s .42s cubic-bezier(.22,1,.36,1) backwards}
 footer{text-align:center;color:#94a3b899;font-size:13px;padding-top:10px}
@@ -115,7 +115,7 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 .bubble{cursor:pointer;position:relative}
 .quoteBlock{position:relative;z-index:1;background:linear-gradient(145deg,#00000033,#ffffff14);border-left:3px solid #2dd4bf;border-radius:10px;padding:7px 10px;margin-bottom:8px;font-size:13px;backdrop-filter:blur(8px);animation:quoteIn .45s cubic-bezier(.22,1.2,.36,1) backwards}
 .quoteBlock b{display:block;color:#5eead4;font-size:11px;letter-spacing:.04em;margin-bottom:2px}
-.quoteBlock span{display:block;color:#e2e8f0;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.quoteBlock span{display:block;color:#e2e8f0;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @keyframes quoteIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 #replyPreview{display:none;align-items:center;gap:10px;margin:0 14px;padding:10px 12px;border:1px solid #ffffff2b;border-left:3px solid #2dd4bf;border-radius:14px;background:linear-gradient(150deg,#ffffff18,#0000002e);backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff38,0 12px 28px #0006}
 #replyPreview.open{display:flex;animation:quoteIn .4s cubic-bezier(.22,1.2,.36,1) backwards}
@@ -128,9 +128,10 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 /* WhatsApp-style swipe-to-reply: pan-y lets the page scroll vertically while
    horizontal drags are delivered to us as pointer events (without this the
    browser steals the gesture on touch and fires pointercancel). */
-.swipeRow{position:relative;display:flex;margin:10px 0;--swipe:0}
+.swipeRow{position:relative;display:flex;width:100%;align-items:flex-start;background:transparent;margin:10px 0;--swipe:0;box-sizing:border-box}
 .swipeRow.me{justify-content:flex-end}
-.swipeRow .bubble{margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;will-change:transform}
+.swipeRow.me .bubble{margin-left:auto}
+.swipeRow .bubble{margin:0;width:fit-content;max-width:80%;flex:0 1 auto;z-index:1;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 .swipeRow .bubble:active{cursor:grabbing}
 .swipeRow .bubble:focus-visible{outline:2px solid #2dd4bf;outline-offset:2px}
 .swipeRow .bubble.swiping{transition:none}
