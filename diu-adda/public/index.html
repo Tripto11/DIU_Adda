@@ -60,7 +60,8 @@ footer{text-align:center;color:#94a3b899;font-size:13px;padding-top:10px}
 .typingDots i{width:7px;height:7px;border-radius:50%;background:#5eead4;animation:typingBounce 1.25s ease-in-out infinite}
 .typingDots i:nth-child(2){animation-delay:.16s}.typingDots i:nth-child(3){animation-delay:.32s}
 @keyframes typingBounce{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}
-.ice{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 10px}
+.ice{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 10px;max-height:180px;opacity:1;transform:translateY(0) scale(1);overflow:hidden;transition:max-height .5s cubic-bezier(.22,1,.36,1),opacity .4s ease,transform .5s cubic-bezier(.22,1,.36,1),padding .5s cubic-bezier(.22,1,.36,1)}
+.ice.gone{max-height:0;opacity:0;transform:translateY(10px) scale(.98);padding-top:0;padding-bottom:0;pointer-events:none}
 .chip{font-size:13px;padding:8px 12px;border-radius:999px;background:linear-gradient(145deg,#ffffff1d,#ffffff0a);border:1px solid #ffffff2b;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 #ffffff33;color:#fff;cursor:pointer;transition:transform .3s cubic-bezier(.22,1,.36,1),background .3s;animation:chipIn .55s cubic-bezier(.22,1.2,.36,1) backwards}
 .chip:nth-child(2){animation-delay:.06s}.chip:nth-child(3){animation-delay:.12s}.chip:nth-child(4){animation-delay:.18s}.chip:nth-child(5){animation-delay:.24s}
 .chip:hover{transform:translateY(-2px) scale(1.03);background:#ffffff2a}
@@ -159,11 +160,12 @@ socket.on('online',n=>$('online').textContent=n);
 function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');}
 function showHome(){$('chatView').classList.add('hidden');$('homeView').classList.remove('hidden');matched=false;}
 function sys(t){const d=document.createElement('div');d.className='sys';d.textContent=t;$('messages').appendChild(d);scroll();}
+function hideIce(){const ice=$('ice');if(ice&&ice.children.length&&!ice.classList.contains('gone')){ice.classList.add('gone');setTimeout(()=>{if(ice.classList.contains('gone'))ice.innerHTML='';},520);}}
 function setReply(id){const m=msgData[id];if(!m)return;replying={id,text:m.text,me:m.me};$('replyLabel').textContent='↩ Replying to '+(m.me?'yourself':'Stranger');$('replyText').textContent=m.text;$('replyPreview').classList.add('open');$('input').focus();}
 function clearReply(){replying=null;$('replyPreview').classList.remove('open');}
 $('replyCancel').onclick=clearReply;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')clearReply();});
-function bubble(t,me,id,at,quote){const d=document.createElement('div');d.className='bubble '+(me?'me':'them');let curId=id||null;
+function bubble(t,me,id,at,quote){hideIce();const d=document.createElement('div');d.className='bubble '+(me?'me':'them');let curId=id||null;
 if(quote&&quote.text){const qb=document.createElement('div');qb.className='quoteBlock';const ql=document.createElement('b');ql.textContent='↩ '+(quote.mine?'You':'Stranger');const qt=document.createElement('span');qt.textContent=quote.text;qb.appendChild(ql);qb.appendChild(qt);d.appendChild(qb);}
 const span=document.createElement('div');span.textContent=t;d.appendChild(span);
 const meta=document.createElement('div');meta.className='meta';
@@ -197,14 +199,14 @@ window.addEventListener('focus',checkSeen);
 window.addEventListener('resize',checkSeen);
 function popReaction(badge,e){if(!badge)return;badge.textContent=e;badge.classList.remove('pop');void badge.offsetWidth;badge.classList.add('pop');}
 function scroll(){$('messages').scrollTo({top:$('messages').scrollHeight,behavior:'smooth'});}
-function waiting(){msgEls={};tickEls={};pending=[];unseen.clear();msgData={};clearReply();$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#94a3b8;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').innerHTML='';}
+function waiting(){msgEls={};tickEls={};pending=[];unseen.clear();msgData={};clearReply();$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#94a3b8;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').classList.remove('gone');$('ice').innerHTML='';}
 $('startBtn').onclick=()=>{showChat();waiting();socket.emit('start',{tags:[...selectedTags]});};
 $('nextBtn').onclick=()=>{waiting();socket.emit('next',{tags:[...selectedTags]});};
 $('leaveBtn').onclick=()=>{socket.emit('leave');showHome();};
 $('reportBtn').onclick=()=>{if(confirm('Report and block this stranger?'))socket.emit('report');};
 socket.on('waiting',waiting);
 socket.on('matched',d=>{matched=true;msgEls={};tickEls={};pending=[];unseen.clear();msgData={};clearReply();beep();$('messages').innerHTML='<div class="matchBurst">✨</div>';const card=document.querySelector('.chatCard');card.classList.remove('connected');void card.offsetWidth;card.classList.add('connected');$('status').textContent='Connected to a stranger';$('status').classList.remove('pop');void $('status').offsetWidth;$('status').classList.add('pop');setTimeout(()=>{const b=document.querySelector('.matchBurst');if(b)b.remove();},1100);sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
-$('ice').innerHTML='';icebreakers.forEach(q=>{const b=document.createElement('button');b.className='chip';b.textContent=q;b.onclick=()=>send(q);$('ice').appendChild(b);});$('input').focus();});
+$('ice').classList.remove('gone');$('ice').innerHTML='';icebreakers.forEach(q=>{const b=document.createElement('button');b.className='chip';b.textContent=q;b.onclick=()=>send(q);$('ice').appendChild(b);});$('input').focus();});
 socket.on('message',m=>{if(typeof m==='string')bubble(m,false);else bubble(m.text,false,m.id,m.at,m.quote);beep();});
 socket.on('sent',m=>{const p=pending.shift();if(p){if(p.el&&p.el._setId)p.el._setId(m.id);msgEls[m.id]=p.badge;tickEls[m.id]=p.tick;p.tick.textContent='✓';p.tick.title='Sent';}});
 socket.on('seen',d=>{const ids=d&&Array.isArray(d.ids)?d.ids:(d&&d.id?[d.id]:[]);ids.forEach(id=>{const tick=tickEls[id];if(tick){tick.textContent='✓✓';tick.classList.add('seen');tick.classList.remove('pop');void tick.offsetWidth;tick.classList.add('pop');tick.title='Seen';}});});
