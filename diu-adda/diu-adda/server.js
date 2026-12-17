@@ -11,6 +11,8 @@ app.get('/health',(req,res)=>res.json({ok:true,online:io.engine.clientsCount}));
 let queue=[]; // {id,tags,at}
 const tagsOf=new Map();
 const partner=new Map(); // id -> partner id
+const msgOwner=new Map(); // message id -> sender socket id (for seen ticks, no identity)
+const msgStore=new Map(); // message id -> {sender,recipient,text} for quote replies (anonymous, in-memory only)
 const blocked=new Map(); // id -> Set(ids)
 const reports=[];
 // --- Anti-harassment (anonymous: only hashed IP + socket, no identity stored) ---
@@ -56,15 +58,36 @@ io.on('connection',socket=>{
   socket.on('start',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setTags(d); endChat(socket); tryMatch(socket); });
   socket.on('next',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setTags(d); endChat(socket); tryMatch(socket); });
   socket.on('leave',()=>{ endChat(socket); socket.emit('left'); });
-  socket.on('message',text=>{
+  socket.on('message',data=>{
     const pid=partner.get(socket.id); if(!pid) return;
-    let msg=String(text||'').slice(0,1000).trim(); if(!msg) return;
+    const rawText=(data&&typeof data==='object')?data.text:data;
+    const quoteId=(data&&typeof data==='object'&&data.quoteId)?String(data.quoteId).slice(0,32):null;
+    let msg=String(rawText||'').slice(0,1000).trim(); if(!msg) return;
     if(isBanned(socket)){socket.emit('banned');return;}
     const now=Date.now();const times=(msgTimes.get(socket.id)||[]).filter(t=>now-t<10000);times.push(now);msgTimes.set(socket.id,times);
     if(times.length>12){socket.emit('warning','Slow down — too many messages. Spam is not allowed.');return;}
     const {out,hit}=maskBad(msg);
     if(hit){const o=addOffence(socket);socket.emit('warning',o.until>now?'Repeated abusive language — you are temporarily banned for 10 minutes.':'Abusive words are not allowed on DIU_ADDA. Warning '+o.count+'/3 — repeat and you will be banned.');if(o.until>now){endChat(socket);socket.emit('banned');return;}msg=out;}
-    const payload={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),text:msg,at:Date.now()}; socket.emit('sent',payload); const p=io.sockets.sockets.get(pid); if(p) p.emit('message',payload);
+    const payload={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),text:msg,at:Date.now()};
+    // Quote reply: only quote a message exchanged in this exact conversation
+    let quote=null;
+    if(quoteId){const q=msgStore.get(quoteId);if(q&&((q.sender===socket.id&&q.recipient===pid)||(q.sender===pid&&q.recipient===socket.id)))quote={id:quoteId,text:String(q.text).slice(0,160),sender:q.sender};}
+    msgOwner.set(payload.id,socket.id);
+    msgStore.set(payload.id,{sender:socket.id,recipient:pid,text:msg});
+    if(msgOwner.size>1000) msgOwner.delete(msgOwner.keys().next().value); // bound memory
+    if(msgStore.size>1000) msgStore.delete(msgStore.keys().next().value);
+    const mine=p=>quote?{id:quote.id,text:quote.text,mine:quote.sender===p}:null;
+    socket.emit('sent',{...payload,quote:mine(socket.id)});
+    const p=io.sockets.sockets.get(pid); if(p) p.emit('message',{...payload,quote:mine(pid)});
+  });
+  socket.on('seen',d=>{
+    const pid=partner.get(socket.id); if(!pid||!d) return;
+    const raw=Array.isArray(d.ids)?d.ids:(d.id?[d.id]:[]);
+    // only confirm messages the current partner actually sent to this viewer
+    const ids=[...new Set(raw.map(x=>String(x).slice(0,32)))].filter(id=>msgOwner.get(id)===pid).slice(0,100);
+    if(!ids.length) return;
+    ids.forEach(id=>msgOwner.delete(id));
+    const p=io.sockets.sockets.get(pid); if(p) p.emit('seen',{ids});
   });
   socket.on('typing',isTyping=>{
     const pid=partner.get(socket.id); if(!pid) return;
@@ -89,7 +112,7 @@ io.on('connection',socket=>{
     endChat(socket);
     socket.emit('reported');
   });
-  socket.on('disconnect',()=>{ endChat(socket); blocked.delete(socket.id); tagsOf.delete(socket.id); msgTimes.delete(socket.id); online(); });
+  socket.on('disconnect',()=>{ endChat(socket); blocked.delete(socket.id); tagsOf.delete(socket.id); msgTimes.delete(socket.id); for(const [mid,owner] of msgOwner) if(owner===socket.id) msgOwner.delete(mid); for(const [mid,m] of msgStore) if(m.sender===socket.id||m.recipient===socket.id) msgStore.delete(mid); online(); });
 });
 
 const PORT=process.env.PORT||3000;
