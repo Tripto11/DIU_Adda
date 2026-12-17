@@ -45,6 +45,20 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 @keyframes pulse{0%{box-shadow:0 0 0 0 #fb718555}100%{box-shadow:0 0 0 42px transparent}}
 .radar:after{content:"";position:absolute;inset:38px;border-radius:50%;background:linear-gradient(135deg,#fb7185,#7c3aed)}
 .center{text-align:center;padding:30px 18px}
+.topics{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;max-width:540px}
+.topic{padding:9px 14px;border-radius:999px;background:#ffffff12;border:1px solid #ffffff2b;color:#fff;cursor:pointer;font-weight:700}
+.topic.on{background:linear-gradient(90deg,#e11d48,#7c3aed);border-color:transparent}
+.emojiBtn{border:1px solid #ffffff33;background:#ffffff14;color:#fff;width:50px;border-radius:999px;cursor:pointer;font-size:20px;flex:none}
+#emojiPanel{display:none;gap:4px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid #ffffff1f;background:#00000026}
+#emojiPanel.open{display:flex}
+#emojiPanel button{background:none;border:0;font-size:26px;cursor:pointer;padding:5px;border-radius:10px}
+#emojiPanel button:hover{background:#ffffff22;transform:scale(1.15)}
+.meta{font-size:11px;opacity:.75;margin-top:4px;text-align:right}
+.reactRow{display:flex;gap:4px;margin-top:4px}
+.reactRow button{background:#ffffff18;border:0;border-radius:999px;cursor:pointer;font-size:14px;padding:2px 7px}
+.reactionBadge{font-size:18px;margin-top:2px}
+.bubble{cursor:pointer;position:relative}
+#timer{font-variant-numeric:tabular-nums;color:#fda4af;font-size:13px;font-weight:800}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div class="bg"></div><div class="stars"></div>
@@ -54,8 +68,10 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 <div><div class="eyebrow">ONLY FOR DAFFODILIANS</div>
 <h1>No name.<br><em>Just adda.</em></h1>
 <p class="lead">Meet a fellow Daffodilian you have never met. No profile, no pressure — tap start, get matched with a stranger, and talk.</p>
+<div style="margin-top:22px;color:#e9d5ffcc;font-size:14px">Pick topics (optional) — we try to match the same interest, still fully anonymous:</div>
+<div class="topics" id="topics"></div>
 <button class="btn" id="startBtn">Start chatting →</button>
-<div class="safety"><b>Keep it kind. Keep it safe.</b><br>Never share your password, money details, address or private photos. You can leave or report a chat anytime.</div></div>
+<div class="safety"><b>Keep it kind. Keep it safe.</b><br>Never share your password, money details, address or private photos. Abusive/harassment messages are filtered, spam is blocked, and repeat offenders are banned. You can leave or report a chat anytime.</div></div>
 <div class="glass" aria-hidden="true">
 <div class="bubble them">Assalamu alaikum! Which department are you from?</div>
 <div class="bubble me">CSE! Final exam niye tension e achi</div>
@@ -64,36 +80,55 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 </div></main></section>
 <section id="chatView" class="hidden"><div class="chatCard">
 <div class="chatHead"><b id="status">Finding a stranger…</b>
-<div><button class="smallBtn" id="nextBtn">Next</button> <button class="smallBtn" id="leaveBtn">End</button> <button class="smallBtn danger" id="reportBtn">Report &amp; block</button></div></div>
+<span id="timer"></span><div><button class="smallBtn" id="soundBtn" title="Sound on/off">🔔</button> <button class="smallBtn" id="nextBtn">Next</button> <button class="smallBtn" id="leaveBtn">End</button> <button class="smallBtn danger" id="reportBtn">Report &amp; block</button></div></div>
 <div id="messages"></div><div id="typing"></div><div class="ice" id="ice"></div>
-<form class="composer" id="form"><input id="input" placeholder="Type a message…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
+<div id="emojiPanel"></div><form class="composer" id="form"><button type="button" class="emojiBtn" id="emojiBtn" aria-label="Emoji">😊</button><input id="input" placeholder="Type a message…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
 </div></section>
 <footer>Made By TRIPTO (CSE_252)</footer>
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer;
+const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),chatStart=null,timerInt=null,soundOn=true,msgEls={};
+const TOPICS=['CSE','EEE','BBA','Exam','Cha Adda','Music','Football','Movies','Books','Coding'];
+TOPICS.forEach(t=>{const b=document.createElement('button');b.className='topic';b.textContent=t;b.onclick=()=>{selectedTags.has(t)?selectedTags.delete(t):selectedTags.add(t);b.classList.toggle('on');};$('topics').appendChild(b);});
+const EMOJIS=['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','👏','🙏','💯','☕','🍵','⚽','🎵','📚','💻','🌙','✨','😴','🤣','😅','🥺','😜','🫡'];
+EMOJIS.forEach(e=>{const b=document.createElement('button');b.type='button';b.textContent=e;b.onclick=()=>{$('input').value+=e;$('input').focus();};$('emojiPanel').appendChild(b);});
+$('emojiBtn').onclick=()=>$('emojiPanel').classList.toggle('open');
+$('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔔':'🔕';};
+function beep(){if(!soundOn)return;try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.06;o.start();o.stop(c.currentTime+.15);}catch(e){}}
+function startTimer(){chatStart=Date.now();clearInterval(timerInt);timerInt=setInterval(()=>{const s=Math.floor((Date.now()-chatStart)/1000);$('timer').textContent='⏱ '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},1000);}
+function stopTimer(){clearInterval(timerInt);$('timer').textContent='';}
 const icebreakers=["Which department are you from?","Cha or coffee?","Final exam kemon hobe mone hoy?","Campus er best adda spot konta?","Ajker din kemon gelo?"];
 socket.on('online',n=>$('online').textContent=n);
 function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');}
 function showHome(){$('chatView').classList.add('hidden');$('homeView').classList.remove('hidden');matched=false;}
 function sys(t){const d=document.createElement('div');d.className='sys';d.textContent=t;$('messages').appendChild(d);scroll();}
-function bubble(t,me){const d=document.createElement('div');d.className='bubble '+(me?'me':'them');d.textContent=t;$('messages').appendChild(d);scroll();}
+function bubble(t,me,id,at){const d=document.createElement('div');d.className='bubble '+(me?'me':'them');const span=document.createElement('div');span.textContent=t;d.appendChild(span);
+const meta=document.createElement('div');meta.className='meta';meta.textContent=new Date(at||Date.now()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'  · tap to copy';d.appendChild(meta);
+const badge=document.createElement('div');badge.className='reactionBadge';d.appendChild(badge);
+if(id)msgEls[id]=badge;
+const row=document.createElement('div');row.className='reactRow';['❤️','😂','👍','🔥'].forEach(e=>{const b=document.createElement('button');b.textContent=e;b.onclick=ev=>{ev.stopPropagation();badge.textContent=e;if(id)socket.emit('reaction',{id,emoji:e});};row.appendChild(b);});d.appendChild(row);
+d.title='Tap to copy';d.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(t);meta.textContent='Copied ✓';};
+$('messages').appendChild(d);scroll();return d;}
 function scroll(){$('messages').scrollTop=$('messages').scrollHeight;}
 function waiting(){$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#e9d5ffaa;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').innerHTML='';}
-$('startBtn').onclick=()=>{showChat();waiting();socket.emit('start');};
-$('nextBtn').onclick=()=>{waiting();socket.emit('next');};
+$('startBtn').onclick=()=>{showChat();waiting();socket.emit('start',{tags:[...selectedTags]});};
+$('nextBtn').onclick=()=>{waiting();stopTimer();socket.emit('next',{tags:[...selectedTags]});};
 $('leaveBtn').onclick=()=>{socket.emit('leave');showHome();};
 $('reportBtn').onclick=()=>{if(confirm('Report and block this stranger?'))socket.emit('report');};
 socket.on('waiting',waiting);
-socket.on('matched',()=>{matched=true;$('messages').innerHTML='';$('status').textContent='Connected to a stranger';sys('You are now chatting with a random Daffodilian. Say hello!');
+socket.on('matched',d=>{matched=true;msgEls={};startTimer();beep();$('messages').innerHTML='';$('status').textContent='Connected to a stranger';sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
 $('ice').innerHTML='';icebreakers.forEach(q=>{const b=document.createElement('button');b.className='chip';b.textContent=q;b.onclick=()=>send(q);$('ice').appendChild(b);});$('input').focus();});
-socket.on('message',t=>bubble(t,false));
+socket.on('message',m=>{if(typeof m==='string')bubble(m,false);else bubble(m.text,false,m.id,m.at);beep();});
+socket.on('sent',m=>{/* id already shown via pending */ if(window._pending){msgEls[m.id]=window._pending;window._pending=null;}});
+socket.on('reaction',d=>{if(msgEls[d.id])msgEls[d.id].textContent=d.emoji;});
 socket.on('typing',t=>$('typing').textContent=t?'Stranger is typing…':'');
-socket.on('partner_left',()=>{matched=false;$('status').textContent='Stranger left';sys('Stranger left the chat. Tap Next to meet someone new.');$('typing').textContent='';});
+socket.on('partner_left',()=>{matched=false;stopTimer();$('status').textContent='Stranger left';sys('Stranger left the chat. Tap Next to meet someone new.');$('typing').textContent='';});
+socket.on('warning',t=>sys('⚠️ '+t));
+socket.on('banned',()=>{matched=false;stopTimer();sys('⛔ Temporarily banned for repeated abusive language. Try again after 10 minutes.');$('status').textContent='Banned';});
 socket.on('reported',()=>{showHome();alert('Reported and blocked. Thank you for keeping DIU_ADDA safe.');});
 socket.on('disconnect',()=>{if(!$('chatView').classList.contains('hidden'))sys('Connection lost. Reconnecting…');});
-function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a match first…');return;}bubble(t,true);socket.emit('message',t);socket.emit('typing',false);}
-$('form').onsubmit=e=>{e.preventDefault();send($('input').value);$('input').value='';};
+function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a match first…');return;}const el=bubble(t,true);window._pending=el.querySelector('.reactionBadge');socket.emit('message',t);socket.emit('typing',false);}
+$('form').onsubmit=e=>{e.preventDefault();send($('input').value);$('input').value='';$('emojiPanel').classList.remove('open');};
 $('input').addEventListener('input',()=>{socket.emit('typing',true);clearTimeout(typingTimer);typingTimer=setTimeout(()=>socket.emit('typing',false),1200);});
 </script></body></html>
