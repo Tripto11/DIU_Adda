@@ -58,7 +58,6 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 .reactRow button{background:#ffffff18;border:0;border-radius:999px;cursor:pointer;font-size:14px;padding:2px 7px}
 .reactionBadge{font-size:18px;margin-top:2px}
 .bubble{cursor:pointer;position:relative}
-#timer{font-variant-numeric:tabular-nums;color:#fda4af;font-size:13px;font-weight:800}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div class="bg"></div><div class="stars"></div>
@@ -80,7 +79,7 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 </div></main></section>
 <section id="chatView" class="hidden"><div class="chatCard">
 <div class="chatHead"><b id="status">Finding a stranger…</b>
-<span id="timer"></span><div><button class="smallBtn" id="soundBtn" title="Sound on/off">🔔</button> <button class="smallBtn" id="nextBtn">Next</button> <button class="smallBtn" id="leaveBtn">End</button> <button class="smallBtn danger" id="reportBtn">Report &amp; block</button></div></div>
+<div><button class="smallBtn" id="soundBtn" title="Sound on/off">🔔</button> <button class="smallBtn" id="nextBtn">Next</button> <button class="smallBtn" id="leaveBtn">End</button> <button class="smallBtn danger" id="reportBtn">Report &amp; block</button></div></div>
 <div id="messages"></div><div id="typing"></div><div class="ice" id="ice"></div>
 <div id="emojiPanel"></div><form class="composer" id="form"><button type="button" class="emojiBtn" id="emojiBtn" aria-label="Emoji">😊</button><input id="input" placeholder="Type a message…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
 </div></section>
@@ -88,7 +87,7 @@ input{flex:1;background:#00000033;border:1px solid #ffffff2b;border-radius:999px
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),chatStart=null,timerInt=null,soundOn=true,msgEls={};
+const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),soundOn=true,msgEls={};
 const TOPICS=['CSE','EEE','BBA','Exam','Cha Adda','Music','Football','Movies','Books','Coding'];
 TOPICS.forEach(t=>{const b=document.createElement('button');b.className='topic';b.textContent=t;b.onclick=()=>{selectedTags.has(t)?selectedTags.delete(t):selectedTags.add(t);b.classList.toggle('on');};$('topics').appendChild(b);});
 const EMOJIS=['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','👏','🙏','💯','☕','🍵','⚽','🎵','📚','💻','🌙','✨','😴','🤣','😅','🥺','😜','🫡'];
@@ -96,8 +95,6 @@ EMOJIS.forEach(e=>{const b=document.createElement('button');b.type='button';b.te
 $('emojiBtn').onclick=()=>$('emojiPanel').classList.toggle('open');
 $('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔔':'🔕';};
 function beep(){if(!soundOn)return;try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.06;o.start();o.stop(c.currentTime+.15);}catch(e){}}
-function startTimer(){chatStart=Date.now();clearInterval(timerInt);timerInt=setInterval(()=>{const s=Math.floor((Date.now()-chatStart)/1000);$('timer').textContent='⏱ '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},1000);}
-function stopTimer(){clearInterval(timerInt);$('timer').textContent='';}
 const icebreakers=["Which department are you from?","Cha or coffee?","Final exam kemon hobe mone hoy?","Campus er best adda spot konta?","Ajker din kemon gelo?"];
 socket.on('online',n=>$('online').textContent=n);
 function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');}
@@ -113,19 +110,19 @@ $('messages').appendChild(d);scroll();return d;}
 function scroll(){$('messages').scrollTop=$('messages').scrollHeight;}
 function waiting(){$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#e9d5ffaa;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').innerHTML='';}
 $('startBtn').onclick=()=>{showChat();waiting();socket.emit('start',{tags:[...selectedTags]});};
-$('nextBtn').onclick=()=>{waiting();stopTimer();socket.emit('next',{tags:[...selectedTags]});};
+$('nextBtn').onclick=()=>{waiting();socket.emit('next',{tags:[...selectedTags]});};
 $('leaveBtn').onclick=()=>{socket.emit('leave');showHome();};
 $('reportBtn').onclick=()=>{if(confirm('Report and block this stranger?'))socket.emit('report');};
 socket.on('waiting',waiting);
-socket.on('matched',d=>{matched=true;msgEls={};startTimer();beep();$('messages').innerHTML='';$('status').textContent='Connected to a stranger';sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
+socket.on('matched',d=>{matched=true;msgEls={};beep();$('messages').innerHTML='';$('status').textContent='Connected to a stranger';sys('You are now chatting with a random Daffodilian. Fully anonymous — no name, no profile. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
 $('ice').innerHTML='';icebreakers.forEach(q=>{const b=document.createElement('button');b.className='chip';b.textContent=q;b.onclick=()=>send(q);$('ice').appendChild(b);});$('input').focus();});
 socket.on('message',m=>{if(typeof m==='string')bubble(m,false);else bubble(m.text,false,m.id,m.at);beep();});
 socket.on('sent',m=>{/* id already shown via pending */ if(window._pending){msgEls[m.id]=window._pending;window._pending=null;}});
 socket.on('reaction',d=>{if(msgEls[d.id])msgEls[d.id].textContent=d.emoji;});
 socket.on('typing',t=>$('typing').textContent=t?'Stranger is typing…':'');
-socket.on('partner_left',()=>{matched=false;stopTimer();$('status').textContent='Stranger left';sys('Stranger left the chat. Tap Next to meet someone new.');$('typing').textContent='';});
+socket.on('partner_left',()=>{matched=false;$('status').textContent='Stranger left';sys('Stranger left the chat. Tap Next to meet someone new.');$('typing').textContent='';});
 socket.on('warning',t=>sys('⚠️ '+t));
-socket.on('banned',()=>{matched=false;stopTimer();sys('⛔ Temporarily banned for repeated abusive language. Try again after 10 minutes.');$('status').textContent='Banned';});
+socket.on('banned',()=>{matched=false;sys('⛔ Temporarily banned for repeated abusive language. Try again after 10 minutes.');$('status').textContent='Banned';});
 socket.on('reported',()=>{showHome();alert('Reported and blocked. Thank you for keeping DIU_ADDA safe.');});
 socket.on('disconnect',()=>{if(!$('chatView').classList.contains('hidden'))sys('Connection lost. Reconnecting…');});
 function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a match first…');return;}const el=bubble(t,true);window._pending=el.querySelector('.reactionBadge');socket.emit('message',t);socket.emit('typing',false);}
