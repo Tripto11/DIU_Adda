@@ -66,7 +66,7 @@ footer{text-align:center;color:#94a3b899;font-size:13px;padding-top:10px}
 .chatHead{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid #ffffff24;background:linear-gradient(180deg,#ffffff12,transparent);backdrop-filter:blur(8px);flex-wrap:wrap;gap:10px}
 .smallBtn{border:1px solid #ffffff33;background:linear-gradient(145deg,#ffffff1e,#ffffff0a);backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff38;color:#fff;padding:9px 14px;border-radius:999px;cursor:pointer;font-weight:700;transition:transform .3s cubic-bezier(.22,1,.36,1),background .3s,box-shadow .3s}
 .smallBtn:hover{background:#ffffff2b;transform:translateY(-2px);box-shadow:inset 0 1px 0 #ffffff4d,0 10px 24px #0006}.danger{color:#fca5a5}
-#messages{flex:1;overflow-y:auto;padding:18px}
+#messages{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px}
 .sys{text-align:center;color:#94a3b8;font-size:13px;margin:12px 0;animation:fadeUp .55s cubic-bezier(.22,1,.36,1) backwards}
 #typing{min-height:26px;padding:2px 18px;color:#94a3b8;font-size:13px;display:flex;align-items:center;gap:7px}
 .typingDots{display:inline-flex;gap:4px;padding:7px 11px;border-radius:999px;background:linear-gradient(145deg,#ffffff20,#ffffff0c);border:1px solid #ffffff2b;backdrop-filter:blur(8px);animation:bubbleIn .4s cubic-bezier(.22,1.2,.36,1) backwards}
@@ -125,7 +125,25 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 #replyCancel{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid #ffffff33;background:linear-gradient(145deg,#ffffff20,#ffffff0a);color:#fff;cursor:pointer;font-weight:800;transition:transform .25s}
 #replyCancel:hover{transform:scale(1.12) rotate(90deg)}
 .replyBtn{font-size:12px!important;font-weight:800;color:#5eead4;padding:2px 9px!important}
-.bubble.swipeHint{transition:transform .18s ease-out}
+/* WhatsApp-style swipe-to-reply: pan-y lets the page scroll vertically while
+   horizontal drags are delivered to us as pointer events (without this the
+   browser steals the gesture on touch and fires pointercancel). */
+.swipeRow{position:relative;display:flex;margin:10px 0;--swipe:0}
+.swipeRow.me{justify-content:flex-end}
+.swipeRow .bubble{margin:0;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;will-change:transform}
+.swipeRow .bubble:active{cursor:grabbing}
+.swipeRow .bubble:focus-visible{outline:2px solid #2dd4bf;outline-offset:2px}
+.swipeRow .bubble.swiping{transition:none}
+.swipeRow .bubble.swipeReset{transition:transform .24s cubic-bezier(.22,1,.36,1)}
+.swipeIcon{position:absolute;left:2px;top:50%;width:34px;height:34px;margin-top:-17px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:900;color:#04211d;background:#2dd4bf;box-shadow:0 6px 18px #134e4a88;opacity:calc(var(--swipe)*1);transform:scale(calc(.55 + var(--swipe)*.45));pointer-events:none;z-index:0}
+.swipeRow.ready .swipeIcon{background:#5eead4;box-shadow:0 0 0 5px #2dd4bf33,0 6px 18px #134e4a88}
+.replyPreview{display:none;align-items:center;gap:10px;margin:0 14px;padding:10px 12px;border:1px solid #ffffff2b;border-left:3px solid #2dd4bf;border-radius:14px;background:linear-gradient(150deg,#ffffff18,#0000002e);backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #ffffff38,0 12px 28px #0006}
+.replyPreview.open{display:flex;animation:quoteIn .4s cubic-bezier(.22,1.2,.36,1) backwards}
+.replyPreview .rpText{flex:1;min-width:0}
+.replyPreview b{display:block;color:#5eead4;font-size:11px;letter-spacing:.04em}
+.replyPreview span{display:block;color:#e2e8f0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.replyPreview .rpCancel{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid #ffffff33;background:linear-gradient(145deg,#ffffff20,#ffffff0a);color:#fff;cursor:pointer;font-weight:800;transition:transform .25s}
+.replyPreview .rpCancel:hover{transform:scale(1.12) rotate(90deg)}
 .statsLine{display:flex;gap:16px;flex-wrap:wrap;color:#cbd5e1;font-size:14px;margin-top:18px;animation:fadeUp .9s .2s cubic-bezier(.22,1,.36,1) backwards}
 .statsLine b{color:#fff}
 .modeRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
@@ -161,7 +179,7 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 .matchInner p{color:#e2e8f0;margin-top:10px;font-size:16px}
 .matchInner p b{color:#fff}
 #openView{flex:1;display:flex;flex-direction:column;max-width:760px;width:100%;margin:24px auto 0}
-#openMessages{flex:1;overflow-y:auto;padding:18px}
+#openMessages{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px}
 #openEmojiPanel{display:flex;gap:4px;flex-wrap:wrap;padding:0 14px;max-height:0;opacity:0;overflow:hidden;transform:translateY(10px) scale(.98);transform-origin:bottom left;border-top:1px solid transparent;background:linear-gradient(150deg,#ffffff14,#00000026);backdrop-filter:blur(8px);transition:max-height .45s cubic-bezier(.22,1,.36,1),opacity .35s,transform .45s cubic-bezier(.22,1.2,.36,1),padding .45s}
 #openEmojiPanel.open{max-height:180px;opacity:1;transform:translateY(0) scale(1);padding:12px 14px;border-top-color:#ffffff24}
 #openEmojiPanel button{background:none;border:0;font-size:26px;cursor:pointer;padding:5px;border-radius:10px;transition:background .25s,transform .25s cubic-bezier(.22,1.4,.36,1)}
@@ -183,7 +201,6 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 <button type="button" class="mode" data-mode="just">☕ Just chat</button>
 <button type="button" class="mode" data-mode="study">📚 Study</button>
 </div>
-<div class="toggleRow"><button type="button" class="switch" id="verifiedToggle" aria-label="DIU preference toggle"></button><div>Prefer the DIU crowd<small>Preference only for now — email verification is not live yet, so this does not prove anyone is verified. It only matches you with others who switched it on too.</small></div></div>
 <div style="margin-top:22px;color:#cbd5e1cc;font-size:14px">Pick topics (optional) — we try to match the same interest, still fully anonymous:</div>
 <div class="topics" id="topics"></div>
 <button class="btn" id="startBtn">Start chatting →</button>
@@ -200,13 +217,14 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 <div class="chatHead"><div class="chatWho"><div class="avatar" id="partnerAvatar" style="background:#312e81">?</div><div><b id="status">Finding a stranger…</b><small id="youAre"></small></div></div>
 <div><button class="smallBtn" id="soundBtn" title="Sound on/off">🔔</button> <button class="smallBtn" id="nextBtn">Next</button> <button class="smallBtn" id="leaveBtn">End</button> <button class="smallBtn danger" id="reportBtn">Report &amp; block</button></div></div>
 <div id="messages"></div><div id="typing"></div><div class="ice" id="ice"></div>
-<div id="emojiPanel"></div><div id="replyPreview"><div class="rpText"><b id="replyLabel">Replying to Stranger</b><span id="replyText"></span></div><button type="button" id="replyCancel" aria-label="Cancel reply">✕</button></div><form class="composer" id="form"><button type="button" class="emojiBtn" id="emojiBtn" aria-label="Emoji">😊</button><input id="input" placeholder="Type a message…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
+<div id="emojiPanel"></div><div id="replyPreview" class="replyPreview"><div class="rpText"><b id="replyLabel">Replying to Stranger</b><span id="replyText"></span></div><button type="button" id="replyCancel" class="rpCancel" aria-label="Cancel reply">✕</button></div><form class="composer" id="form"><button type="button" class="emojiBtn" id="emojiBtn" aria-label="Emoji">😊</button><input id="input" placeholder="Type a message…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
 </div></section>
 <section id="openView" class="hidden"><div class="chatCard">
 <div class="chatHead"><div class="chatWho"><div class="avatar" style="background:linear-gradient(135deg,#312e81,#134e4a)">🌙</div><div><b>Bro Cafe</b><small id="openSub">Everyone's room · messages vanish after 6 hours</small></div></div>
 <div><button class="smallBtn" id="openLeaveBtn">Leave</button></div></div>
 <div id="openMessages"></div>
 <div id="openEmojiPanel"></div>
+<div id="openReplyPreview" class="replyPreview"><div class="rpText"><b id="openReplyLabel">Replying</b><span id="openReplyText"></span></div><button type="button" id="openReplyCancel" class="rpCancel" aria-label="Cancel reply">✕</button></div>
 <form class="composer" id="openForm"><button type="button" class="emojiBtn" id="openEmojiBtn" aria-label="Emoji">😊</button><input id="openInput" placeholder="Message everyone…" autocomplete="off" maxlength="1000"><button class="send">Send</button></form>
 </div></section>
 <footer>Made By TRIPTO (CSE_252)</footer>
@@ -218,10 +236,9 @@ input:focus{border-color:#2dd4bf88;box-shadow:inset 0 1px 0 #ffffff38,0 0 0 4px 
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),soundOn=true,tickEls={},pending=[],unseen=new Map(),msgData={},replying=null,myAlias=null,partnerAlias=null,chatMode='anyone',verifiedOnly=false,openAlias=null,matchOverlayTimer=null,openJoining=false,openJoinTimer=null;
+localStorage.removeItem('diuVerifyToken');const socket=io();const $=id=>document.getElementById(id);let matched=false,typingTimer,selectedTags=new Set(),soundOn=true,tickEls={},pending=[],unseen=new Map(),msgData={},replying=null,myAlias=null,partnerAlias=null,chatMode='anyone',openAlias=null,matchOverlayTimer=null,openJoining=false,openJoinTimer=null,openMsgData={},openReplying=null;
 document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{chatMode=b.dataset.mode;document.querySelectorAll('.mode').forEach(x=>x.classList.toggle('on',x===b));});
-$('verifiedToggle').onclick=()=>{verifiedOnly=!verifiedOnly;$('verifiedToggle').classList.toggle('on',verifiedOnly);};
-function prefs(){return{tags:[...selectedTags],mode:chatMode,verifiedOnly};}
+function prefs(){return{tags:[...selectedTags],mode:chatMode};}
 const TOPICS=['CSE','EEE','BBA','Exam','Cha Adda','Music','Football','Movies','Books','Coding'];
 TOPICS.forEach(t=>{const b=document.createElement('button');b.className='topic';b.textContent=t;b.onclick=()=>{selectedTags.has(t)?selectedTags.delete(t):selectedTags.add(t);b.classList.toggle('on');};$('topics').appendChild(b);});
 const EMOJIS=['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','🎉','👏','🙏','💯','☕','🍵','⚽','🎵','📚','💻','🌙','✨','😴','🤣','😅','🥺','😜','🫡'];
@@ -235,7 +252,7 @@ socket.on('online',n=>$('online').textContent=n);
 socket.on('stats',d=>{if(!d)return;$('online').textContent=d.online;$('statOnline').textContent=d.online;$('statChats').textContent=d.chats;$('statOpen').textContent=d.open;if(!$('openView').classList.contains('hidden'))$('openSub').textContent=d.open+' here now · messages vanish after 6 hours';});
 function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');}
 function showHome(){$('chatView').classList.add('hidden');$('openView').classList.add('hidden');$('homeView').classList.remove('hidden');matched=false;hideMatchOverlay();}
-function showMatchOverlay(you,partner){if(!you||!partner)return;$('matchYouAvatar').textContent=you.initials;$('matchYouAvatar').style.background=you.color;$('matchPartnerAvatar').textContent=partner.initials;$('matchPartnerAvatar').style.background=partner.color;$('matchYouName').textContent=you.name;$('matchPartnerName').textContent=partner.name;const ov=$('matchOverlay');ov.classList.add('show');clearTimeout(matchOverlayTimer);matchOverlayTimer=setTimeout(hideMatchOverlay,2100);}
+function showMatchOverlay(you,partner){if(!you||!partner)return;$('matchYouAvatar').textContent=you.initials;$('matchYouAvatar').style.background=you.color;$('matchPartnerAvatar').textContent=partner.initials;$('matchPartnerAvatar').style.background=partner.color;$('matchYouName').innerHTML=you.name;$('matchPartnerName').innerHTML=partner.name;const ov=$('matchOverlay');ov.classList.add('show');clearTimeout(matchOverlayTimer);matchOverlayTimer=setTimeout(hideMatchOverlay,2100);}
 function hideMatchOverlay(){$('matchOverlay').classList.remove('show');clearTimeout(matchOverlayTimer);}
 $('matchOverlay').onclick=hideMatchOverlay;
 function sys(t){const d=document.createElement('div');d.className='sys';d.textContent=t;$('messages').appendChild(d);scroll();}
@@ -243,9 +260,58 @@ function hideIce(){const ice=$('ice');if(ice&&ice.children.length&&!ice.classLis
 function setReply(id){const m=msgData[id];if(!m)return;replying={id,text:m.text,me:m.me};$('replyLabel').textContent='↩ Replying to '+(m.me?'yourself':(partnerAlias?partnerAlias.name:'Stranger'));$('replyText').textContent=m.text;$('replyPreview').classList.add('open');$('input').focus();}
 function clearReply(){replying=null;$('replyPreview').classList.remove('open');}
 $('replyCancel').onclick=clearReply;
-document.addEventListener('keydown',e=>{if(e.key==='Escape')clearReply();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){clearReply();clearOpenReply();}});
+// WhatsApp-style swipe-right-to-reply, shared by 1-to-1 chat and Bro Cafe.
+// Works with touch (phone) and mouse drag (laptop) via Pointer Events.
+function attachSwipeReply(row,bubble,getId,onReply){
+const THRESHOLD=56,MAX=76;
+let pid=null,startX=0,startY=0,dx=0,decided=false,dragging=false,dead=false,pressTimer=null,suppressUntil=0;
+const visual=x=>x<=64?x:Math.min(MAX,64+(x-64)*.25);
+function paint(v){bubble.style.transform=v>0?'translateX('+v+'px)':'';row.style.setProperty('--swipe',Math.min(v/THRESHOLD,1));row.classList.toggle('ready',v>=THRESHOLD);}
+function reset(animate){clearTimeout(pressTimer);bubble.classList.remove('swiping');row.classList.remove('ready');if(animate){bubble.classList.add('swipeReset');paint(0);setTimeout(()=>bubble.classList.remove('swipeReset'),260);}else paint(0);}
+function fire(){const id=getId&&getId();if(!id)return false;suppressUntil=Date.now()+400;try{navigator.vibrate&&navigator.vibrate(15);}catch(e){}onReply(id);return true;}
+bubble.addEventListener('pointerdown',ev=>{
+if(pid!==null||ev.isPrimary===false)return;
+if(ev.pointerType==='mouse'&&ev.button!==0)return;
+if(ev.target.closest&&ev.target.closest('button,a,input,textarea,select'))return;
+pid=ev.pointerId;startX=ev.clientX;startY=ev.clientY;dx=0;decided=false;dragging=false;dead=false;
+try{bubble.setPointerCapture(pid);}catch(e){}
+clearTimeout(pressTimer);
+pressTimer=setTimeout(()=>{if(!dragging&&!dead&&fire())reset(true);},550);
+});
+bubble.addEventListener('pointermove',ev=>{
+if(ev.pointerId!==pid||dead)return;
+const mx=ev.clientX-startX,my=ev.clientY-startY;
+if(!decided){
+if(Math.abs(mx)<8&&Math.abs(my)<8)return;
+decided=true;clearTimeout(pressTimer);
+if(mx>0&&Math.abs(mx)>Math.abs(my)*1.15){dragging=true;bubble.classList.add('swiping');bubble.classList.remove('swipeReset');}
+else{dead=true;return;}
+}
+if(!dragging)return;
+ev.preventDefault();
+dx=Math.max(0,mx);
+paint(visual(dx));
+});
+function end(ev,cancelled){
+if(ev.pointerId!==pid)return;
+const wasDragging=dragging,dist=visual(dx);
+pid=null;dragging=false;decided=false;dead=false;dx=0;
+clearTimeout(pressTimer);
+if(wasDragging){suppressUntil=Date.now()+400;if(!cancelled&&dist>=THRESHOLD)fire();}
+reset(true);
+}
+bubble.addEventListener('pointerup',ev=>end(ev,false));
+bubble.addEventListener('pointercancel',ev=>end(ev,true));
+bubble.addEventListener('contextmenu',ev=>ev.preventDefault());
+bubble.addEventListener('dragstart',ev=>ev.preventDefault());
+bubble.tabIndex=0;
+bubble.addEventListener('keydown',ev=>{if(ev.key==='ArrowRight'||ev.key==='r'||ev.key==='R'){if(fire())ev.preventDefault();}});
+return{consumeSuppressClick(){return Date.now()<suppressUntil;}};
+}
+function makeSwipeRow(me){const row=document.createElement('div');row.className='swipeRow'+(me?' me':'');const icon=document.createElement('div');icon.className='swipeIcon';icon.textContent='↩';icon.setAttribute('aria-hidden','true');row.appendChild(icon);return row;}
 function bubble(t,me,id,at,quote){hideIce();const d=document.createElement('div');d.className='bubble '+(me?'me':'them');let curId=id||null;
-if(!me){const sl=document.createElement('div');sl.className='senderLabel';sl.textContent=partnerAlias?partnerAlias.name:'Stranger';d.appendChild(sl);}
+if(!me){const sl=document.createElement('div');sl.className='senderLabel';sl.innerHTML=(partnerAlias?partnerAlias.name:'Stranger');d.appendChild(sl);}
 if(quote&&quote.text){const qb=document.createElement('div');qb.className='quoteBlock';const ql=document.createElement('b');ql.textContent='↩ '+(quote.mine?'You':(partnerAlias?partnerAlias.name:'Stranger'));const qt=document.createElement('span');qt.textContent=quote.text;qb.appendChild(ql);qb.appendChild(qt);d.appendChild(qb);}
 const span=document.createElement('div');span.textContent=t;d.appendChild(span);
 const meta=document.createElement('div');meta.className='meta';
@@ -255,12 +321,10 @@ if(me){tick=document.createElement('span');tick.className='tick';tick.textConten
 d.appendChild(meta);
 if(curId){msgData[curId]={text:t,me:!!me};}
 d._setId=newId=>{curId=newId;msgData[newId]={text:t,me:!!me};if(tick)tickEls[newId]=tick;};
-let suppressClick=false,pressTimer=null,startX=0,startY=0;
-d.addEventListener('pointerdown',ev=>{startX=ev.clientX;startY=ev.clientY;clearTimeout(pressTimer);pressTimer=setTimeout(()=>{if(curId){suppressClick=true;setReply(curId);}},550);});
-d.addEventListener('pointermove',ev=>{const dx=ev.clientX-startX,dy=ev.clientY-startY;if(Math.abs(dx)>10||Math.abs(dy)>10)clearTimeout(pressTimer);if(dx>55&&Math.abs(dy)<40&&curId){suppressClick=true;clearTimeout(pressTimer);setReply(curId);startX=ev.clientX;}});
-['pointerup','pointercancel','pointerleave'].forEach(ev=>d.addEventListener(ev,()=>clearTimeout(pressTimer)));
-d.title='Long-press or swipe right to reply';d.onclick=()=>{if(suppressClick){suppressClick=false;return;}navigator.clipboard&&navigator.clipboard.writeText(t);const old=metaTime.textContent;metaTime.textContent='Copied';setTimeout(()=>metaTime.textContent=old,1200);};
-$('messages').appendChild(d);scroll();
+const row=makeSwipeRow(me);row.appendChild(d);d._row=row;
+const swipe=attachSwipeReply(row,d,()=>curId,setReply);
+d.title='Swipe right to reply';d.onclick=()=>{if(swipe.consumeSuppressClick())return;navigator.clipboard&&navigator.clipboard.writeText(t);const old=metaTime.textContent;metaTime.textContent='Copied';setTimeout(()=>metaTime.textContent=old,1200);};
+$('messages').appendChild(row);scroll();
 if(!me&&curId){unseen.set(curId,d);requestAnimationFrame(checkSeen);}
 return d;}
 function checkSeen(){
@@ -278,12 +342,12 @@ function waiting(){myAlias=null;partnerAlias=null;$('partnerAvatar').textContent
 $('startBtn').onclick=()=>{showChat();waiting();socket.emit('start',prefs());};
 $('nextBtn').onclick=()=>{waiting();socket.emit('next',prefs());};
 $('leaveBtn').onclick=()=>{socket.emit('leave');showHome();};
-$('reportBtn').onclick=()=>{if(confirm('Report and block this stranger?'))socket.emit('report');};
+$('reportBtn').onclick=()=>{const reason=prompt('Report and block this stranger? Reason likho (optional):','Harassment / abusive language');if(reason!==null)socket.emit('report',{reason});};
 socket.on('waiting',waiting);
 socket.on('matched',d=>{matched=true;tickEls={};pending=[];unseen.clear();msgData={};clearReply();beep();myAlias=d&&d.you?d.you:null;partnerAlias=d&&d.partner?d.partner:null;$('messages').innerHTML='';const card=document.querySelector('#chatView .chatCard');card.classList.remove('connected');void card.offsetWidth;card.classList.add('connected');
-if(partnerAlias){$('partnerAvatar').textContent=partnerAlias.initials;$('partnerAvatar').style.background=partnerAlias.color;$('status').textContent=partnerAlias.name;}
+if(partnerAlias){$('partnerAvatar').textContent=partnerAlias.initials;$('partnerAvatar').style.background=partnerAlias.color;$('status').innerHTML=partnerAlias.name;}
 else{$('partnerAvatar').textContent='?';$('status').textContent='Connected to a stranger';}
-$('youAre').textContent=myAlias?'You are '+myAlias.name+' in this chat':'';
+$('youAre').innerHTML=myAlias?'You are '+myAlias.name+' in this chat':'';
 $('status').classList.remove('pop');void $('status').offsetWidth;$('status').classList.add('pop');
 showMatchOverlay(myAlias,partnerAlias);
 sys('You are now chatting anonymously'+(partnerAlias?' with '+partnerAlias.name:'')+'. No real names, no profiles. Say hello!'+(d&&d.shared&&d.shared.length?' Shared interest: '+d.shared.join(', '):''));
@@ -293,7 +357,7 @@ socket.on('sent',m=>{const p=pending.shift();if(p){if(p.el&&p.el._setId)p.el._se
 socket.on('seen',d=>{const ids=d&&Array.isArray(d.ids)?d.ids:(d&&d.id?[d.id]:[]);ids.forEach(id=>{const tick=tickEls[id];if(tick){tick.textContent='✓✓';tick.classList.add('seen');tick.classList.remove('pop');void tick.offsetWidth;tick.classList.add('pop');tick.title='Seen';}});});
 socket.on('typing',t=>{$('typing').innerHTML=t?'<span class="typingDots"><i></i><i></i><i></i></span><span>'+(partnerAlias?partnerAlias.name:'Stranger')+' is typing…</span>':'';});
 socket.on('partner_left',()=>{matched=false;clearReply();hideMatchOverlay();$('status').textContent=(partnerAlias?partnerAlias.name:'Stranger')+' left';sys((partnerAlias?partnerAlias.name:'Stranger')+' left the chat. Tap Next to meet someone new.');$('typing').innerHTML='';});
-socket.on('message_blocked',()=>{const p=pending.shift();if(p&&p.el)p.el.remove();});
+socket.on('message_blocked',()=>{const p=pending.shift();if(p&&p.el)(p.el._row||p.el).remove();});
 socket.on('warning',t=>sys('⚠️ '+t));
 socket.on('banned',()=>{matched=false;sys('⛔ Temporarily banned for repeated abusive language. Try again after 10 minutes.');$('status').textContent='Banned';});
 socket.on('reported',()=>{showHome();alert('Reported and blocked. Thank you for keeping DIU_ADDA safe.');});
@@ -302,20 +366,28 @@ function send(t){t=(t||'').trim();if(!t)return;if(!matched){sys('Wait for a matc
 $('form').onsubmit=e=>{e.preventDefault();send($('input').value);$('input').value='';$('emojiPanel').classList.remove('open');};
 $('input').addEventListener('input',()=>{socket.emit('typing',true);clearTimeout(typingTimer);typingTimer=setTimeout(()=>socket.emit('typing',false),1200);});
 // ---------- Bro Cafe ----------
+function setOpenReply(id){const m=openMsgData[id];if(!m)return;openReplying={id,text:m.text,aliasName:m.aliasName};$('openReplyLabel').textContent='↩ Replying to '+m.aliasName;$('openReplyText').textContent=m.text;$('openReplyPreview').classList.add('open');$('openInput').focus();}
+function clearOpenReply(){openReplying=null;const p=$('openReplyPreview');if(p)p.classList.remove('open');}
+$('openReplyCancel').onclick=clearOpenReply;
 function openBubble(m){const me=openAlias&&m.alias&&m.alias.name===openAlias.name;const d=document.createElement('div');d.className='bubble '+(me?'me':'them');
-const sl=document.createElement('div');sl.className='senderLabel';sl.textContent=me?'You · '+m.alias.name:m.alias.name;if(m.alias&&m.alias.color)sl.style.color=m.alias.color;d.appendChild(sl);
+const sl=document.createElement('div');sl.className='senderLabel';sl.innerHTML=(me?'You · '+m.alias.name:m.alias.name);if(m.alias&&m.alias.color)sl.style.color=m.alias.color;d.appendChild(sl);
+if(m.quote&&m.quote.text){const qb=document.createElement('div');qb.className='quoteBlock';const ql=document.createElement('b');ql.textContent='↩ '+(m.quote.aliasName||'Stranger');const qt=document.createElement('span');qt.textContent=m.quote.text;qb.appendChild(ql);qb.appendChild(qt);d.appendChild(qb);}
 const span=document.createElement('div');span.textContent=m.text;d.appendChild(span);
-const meta=document.createElement('div');meta.className='meta';meta.textContent=new Date(m.at||Date.now()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});d.appendChild(meta);
-$('openMessages').appendChild(d);const om=$('openMessages');try{om.scrollTo({top:om.scrollHeight,behavior:'smooth'});}catch(e){om.scrollTop=om.scrollHeight;}}
+const meta=document.createElement('div');meta.className='meta';const metaTime=document.createElement('span');metaTime.textContent=new Date(m.at||Date.now()).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});meta.appendChild(metaTime);d.appendChild(meta);
+if(m.id)openMsgData[m.id]={text:m.text,aliasName:m.alias?m.alias.name:'Stranger'};
+const row=makeSwipeRow(me);row.appendChild(d);d._row=row;
+const swipe=attachSwipeReply(row,d,()=>m.id||null,setOpenReply);
+d.title='Swipe right to reply';d.onclick=()=>{if(swipe.consumeSuppressClick())return;navigator.clipboard&&navigator.clipboard.writeText(m.text);const old=metaTime.textContent;metaTime.textContent='Copied';setTimeout(()=>metaTime.textContent=old,1200);};
+$('openMessages').appendChild(row);const om=$('openMessages');try{om.scrollTo({top:om.scrollHeight,behavior:'smooth'});}catch(e){om.scrollTop=om.scrollHeight;}}
 function openSys(t){const d=document.createElement('div');d.className='sys';d.textContent=t;$('openMessages').appendChild(d);$('openMessages').scrollTop=$('openMessages').scrollHeight;}
 $('openJoinBtn').onclick=()=>{if(openJoining)return;openJoining=true;const btn=$('openJoinBtn');btn.disabled=true;btn.textContent='Joining Bro Cafe…';
 $('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');
 $('openMessages').innerHTML='';$('openSub').textContent='Joining…';openSys('Joining Bro Cafe… ek second wait koro.');
 socket.emit('open_join');
 clearTimeout(openJoinTimer);openJoinTimer=setTimeout(()=>{if(!openAlias){openJoining=false;btn.disabled=false;btn.textContent='Join Bro Cafe →';openSys('⚠️ Join hote deri hocche — server ghum theke uthche ba update hocche. Ektu wait kore Leave diye abar Join chap dao.');}},8000);};
-$('openLeaveBtn').onclick=()=>{socket.emit('open_leave');openAlias=null;openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';showHome();};
-$('openForm').onsubmit=e=>{e.preventDefault();const t=$('openInput').value.trim();if(!t)return;if(!openAlias){openSys('⚠️ Age join complete hote dao, tarpor message dao.');return;}socket.emit('open_message',t);$('openInput').value='';$('openEmojiPanel').classList.remove('open');};
-socket.on('open_joined',d=>{openAlias=d.you;openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');$('openMessages').innerHTML='';$('openSub').textContent=d.count+' here now · messages vanish after 6 hours';
+$('openLeaveBtn').onclick=()=>{socket.emit('open_leave');openAlias=null;openMsgData={};clearOpenReply();openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';showHome();};
+$('openForm').onsubmit=e=>{e.preventDefault();const t=$('openInput').value.trim();if(!t)return;if(!openAlias){openSys('⚠️ Age join complete hote dao, tarpor message dao.');return;}socket.emit('open_message',openReplying?{text:t,quoteId:openReplying.id}:t);clearOpenReply();$('openInput').value='';$('openEmojiPanel').classList.remove('open');};
+socket.on('open_joined',d=>{openAlias=d.you;openMsgData={};clearOpenReply();openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');$('openMessages').innerHTML='';$('openSub').textContent=d.count+' here now · messages vanish after 6 hours';
 openSys('Welcome to Bro Cafe! You are '+openAlias.name+' here. No real names — and no numbers or links, please.');
 (d.history||[]).forEach(openBubble);$('openInput').focus();});
 socket.on('open_message',m=>{if($('openView').classList.contains('hidden'))return;openBubble(m);if(!(openAlias&&m.alias.name===openAlias.name))beep();});
