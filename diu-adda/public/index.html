@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>DIU_ADDA — No Name. Just Adda.</title>
 <style>
 *{box-sizing:border-box;margin:0;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif}
@@ -303,6 +303,33 @@ footer{color:#6d7280;letter-spacing:.04em}
 #connBanner.show{transform:translate(-50%,0)}
 #connBanner i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;animation:dotPulse 1.4s ease-in-out infinite}
 @media(max-width:720px){.wrap{padding:20px 16px 26px}main{gap:26px;padding:30px 0}}
+
+/* ===== Phone keyboard layout: chat fills the visual viewport =====
+   Root cause of the tiny-strip bug: the site header + 3-line footer stayed
+   in the flex column during chat and ate the space left above the keyboard,
+   so the messages area (the only flexible child) collapsed to a sliver and
+   the composer floated with the footer under it. */
+:root{--vvtop:0px}
+body.chatting{position:fixed;left:0;right:0;top:var(--vvtop);height:var(--vvh);min-height:0;overflow:hidden;overscroll-behavior:none}
+body.chatting .wrap{height:100%;min-height:0;overflow:hidden;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}
+body.chatting footer,body.chatting #homeView{display:none!important}
+body.chatting #chatView,body.chatting #openView{flex:1 1 auto;min-height:0;margin-top:0;width:100%}
+.chatCard{height:100%;min-height:0}
+.chatHead,.composer,#typing,.ice,#emojiPanel,#openEmojiPanel,.replyPreview{flex:none}
+#messages,#openMessages{flex:1 1 auto;min-height:min(150px,calc(var(--vvh)*.32))}
+.composer{margin-top:auto}
+body.kb .ice,body.kb #typing{display:none!important}
+body.kb #emojiPanel.open,body.kb #openEmojiPanel.open{max-height:110px}
+@media(max-width:820px){
+  body.chatting header{display:none}
+  body.chatting .wrap{padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+  .chatHead{padding:10px 12px;gap:8px}
+  .composer{gap:8px;padding:10px}
+  .emojiBtn{width:46px}
+  .send{padding:0 18px}
+  .composer input{padding:12px 16px}
+  #messages,#openMessages{padding:14px 12px}
+}
 </style></head><body>
 <div class="bg"></div><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="sheen"></div><div class="stars"></div><div class="grain"></div>
 <div class="wrap">
@@ -381,8 +408,8 @@ function beep(){if(!soundOn)return;try{const c=new(window.AudioContext||window.w
 const icebreakers=["Which department are you from?","Cha or coffee?","Final exam kemon hobe mone hoy?","Campus er best adda spot konta?","Ajker din kemon gelo?"];
 socket.on('online',n=>$('online').textContent=n);
 socket.on('stats',d=>{if(!d)return;$('online').textContent=d.online;$('statOnline').textContent=d.online;$('statChats').textContent=d.chats;$('statOpen').textContent=d.open;if(!$('openView').classList.contains('hidden'))$('openSub').textContent=d.open+' here now · messages vanish after 6 hours';});
-function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');document.body.classList.add('chatting');}
-function showHome(){$('chatView').classList.add('hidden');$('openView').classList.add('hidden');$('homeView').classList.remove('hidden');document.body.classList.remove('chatting');matched=false;hideMatchOverlay();}
+function showChat(){$('homeView').classList.add('hidden');$('chatView').classList.remove('hidden');document.body.classList.add('chatting');fitViewport();}
+function showHome(){$('chatView').classList.add('hidden');$('openView').classList.add('hidden');$('homeView').classList.remove('hidden');document.body.classList.remove('chatting');document.body.classList.remove('kb');matched=false;hideMatchOverlay();}
 function showMatchOverlay(you,partner){if(!you||!partner)return;$('matchYouAvatar').textContent=you.initials;$('matchYouAvatar').style.background=you.color;$('matchPartnerAvatar').textContent=partner.initials;$('matchPartnerAvatar').style.background=partner.color;$('matchYouName').innerHTML=you.name;$('matchPartnerName').innerHTML=partner.name;const ov=$('matchOverlay');ov.classList.add('show');clearTimeout(matchOverlayTimer);matchOverlayTimer=setTimeout(hideMatchOverlay,2100);}
 function hideMatchOverlay(){$('matchOverlay').classList.remove('show');clearTimeout(matchOverlayTimer);}
 $('matchOverlay').onclick=hideMatchOverlay;
@@ -473,7 +500,7 @@ window.addEventListener('resize',checkSeen);
 function scroll(){const m=$('messages');if(!m)return;const go=()=>{m.scrollTop=m.scrollHeight;};go();requestAnimationFrame(go);setTimeout(go,60);setTimeout(go,320);}
 function openScroll(){const m=$('openMessages');if(!m)return;const go=()=>{m.scrollTop=m.scrollHeight;};go();requestAnimationFrame(go);setTimeout(go,60);setTimeout(go,320);}
 // Keyboard / viewport resize: keep the latest message pinned above the keyboard.
-function fitViewport(){const vv=window.visualViewport;const px=vv?vv.height:window.innerHeight;document.documentElement.style.setProperty('--vvh',px+'px');if(!$('chatView').classList.contains('hidden'))scroll();if(!$('openView').classList.contains('hidden'))openScroll();}
+function fitViewport(){const vv=window.visualViewport;const px=vv?vv.height:window.innerHeight;const top=vv?vv.offsetTop:0;const rs=document.documentElement.style;rs.setProperty('--vvh',px+'px');rs.setProperty('--vvtop',top+'px');const coarse=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;document.body.classList.toggle('kb',!!(coarse&&window.screen&&px<window.screen.height*.68));if(!$('chatView').classList.contains('hidden'))scroll();if(!$('openView').classList.contains('hidden'))openScroll();}
 if(window.visualViewport){window.visualViewport.addEventListener('resize',fitViewport);window.visualViewport.addEventListener('scroll',fitViewport);}
 window.addEventListener('resize',fitViewport);window.addEventListener('orientationchange',()=>setTimeout(fitViewport,250));fitViewport();
 function waiting(){myAlias=null;partnerAlias=null;$('partnerAvatar').textContent='?';$('partnerAvatar').style.background='#312e81';$('youAre').textContent='';tickEls={};pending=[];unseen.clear();msgData={};clearReply();$('messages').innerHTML='<div class="center"><div class="radar"></div><h2>Finding a stranger…</h2><p style="color:#94a3b8;margin-top:8px">Hang tight, another Daffodilian will join soon.</p></div>';$('status').textContent='Searching…';matched=false;$('ice').classList.remove('gone');$('ice').innerHTML='';}
@@ -530,13 +557,13 @@ d.title='Swipe right to reply';d.onclick=()=>{if(swipe.consumeSuppressClick())re
 $('openMessages').appendChild(row);openScroll();}
 function openSys(t){const d=document.createElement('div');d.className='sys';d.textContent=t;$('openMessages').appendChild(d);openScroll();}
 $('openJoinBtn').onclick=()=>{if(openJoining)return;openJoining=true;const btn=$('openJoinBtn');btn.disabled=true;btn.textContent='Joining Bro Cafe…';
-$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');document.body.classList.add('chatting');
+$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');document.body.classList.add('chatting');fitViewport();
 $('openMessages').innerHTML='';$('openSub').textContent='Joining…';openSys('Joining Bro Cafe… ek second wait koro.');
 socket.emit('open_join');
 clearTimeout(openJoinTimer);openJoinTimer=setTimeout(()=>{if(!openAlias){openJoining=false;btn.disabled=false;btn.textContent='Join Bro Cafe →';openSys('⚠️ Join hote deri hocche — server ghum theke uthche ba update hocche. Ektu wait kore Leave diye abar Join chap dao.');}},8000);};
 $('openLeaveBtn').onclick=()=>{socket.emit('open_leave');openAlias=null;openMsgData={};clearOpenReply();openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';showHome();};
 $('openForm').onsubmit=e=>{e.preventDefault();const t=$('openInput').value.trim();if(!t)return;if(!openAlias){openSys('⚠️ Age join complete hote dao, tarpor message dao.');return;}socket.emit('open_message',openReplying?{text:t,quoteId:openReplying.id}:t);clearOpenReply();$('openInput').value='';$('openEmojiPanel').classList.remove('open');openScroll();};
-socket.on('open_joined',d=>{openAlias=d.you;openMsgData={};clearOpenReply();openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');document.body.classList.add('chatting');$('openMessages').innerHTML='';$('openSub').textContent=d.count+' here now · messages vanish after 6 hours';
+socket.on('open_joined',d=>{openAlias=d.you;openMsgData={};clearOpenReply();openJoining=false;clearTimeout(openJoinTimer);const btn=$('openJoinBtn');btn.disabled=false;btn.textContent='Join Bro Cafe →';$('homeView').classList.add('hidden');$('chatView').classList.add('hidden');$('openView').classList.remove('hidden');document.body.classList.add('chatting');fitViewport();$('openMessages').innerHTML='';$('openSub').textContent=d.count+' here now · messages vanish after 6 hours';
 openSys('Welcome to Bro Cafe! You are '+openAlias.name+' here. No real names — and no numbers or links, please.');
 (d.history||[]).forEach(openBubble);openScroll();$('openInput').focus();});
 socket.on('open_message',m=>{if($('openView').classList.contains('hidden'))return;openBubble(m);if(!(openAlias&&m.alias.name===openAlias.name))beep();});
