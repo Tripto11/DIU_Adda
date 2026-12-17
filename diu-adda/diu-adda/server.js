@@ -93,12 +93,6 @@ io.on('connection',socket=>{
     const pid=partner.get(socket.id); if(!pid) return;
     const p=io.sockets.sockets.get(pid); if(p) p.emit('typing',!!isTyping);
   });
-  socket.on('reaction',d=>{
-    const pid=partner.get(socket.id); if(!pid||!d) return;
-    const emoji=String(d.emoji||'').slice(0,8); const id=String(d.id||'').slice(0,32);
-    if(!emoji||!id) return;
-    const p=io.sockets.sockets.get(pid); if(p) p.emit('reaction',{id,emoji});
-  });
   socket.on('report',()=>{
     const pid=partner.get(socket.id);
     if(pid){
