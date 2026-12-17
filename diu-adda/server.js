@@ -5,6 +5,7 @@ const path=require('path');
 const app=express();
 const server=http.createServer(app);
 const io=new Server(server,{cors:{origin:'*'}});
+app.use(express.json({limit:'16kb'}));
 app.use(express.static(path.join(__dirname,'public')));
 
 // ---------- Fun anonymous aliases (fresh every chat / room join) ----------
@@ -20,15 +21,17 @@ function makeAlias(exclude){
 }
 
 // ---------- State ----------
-let queue=[]; // {id,tags,mode,verifiedOnly,at}
+let queue=[]; // {id,tags,mode,at}
 const tagsOf=new Map();
-const prefsOf=new Map(); // id -> {mode,verifiedOnly}
+const prefsOf=new Map(); // id -> {mode}
 const partner=new Map(); // id -> partner id
 const aliasOf=new Map(); // id -> alias in current 1-1 chat
 const msgOwner=new Map();
 const msgStore=new Map();
 const blocked=new Map();
-const reports=[];
+const reports=[]; // in-memory: {id,at,reason,room,reportedAlias,reporterAlias,reportedHash,status}
+const manualBans=new Map(); // ipHash -> until timestamp
+let reportSeq=0;
 // Bro Cafe group room (in-memory only, messages vanish after 6 hours)
 const OPEN_TTL=6*60*60*1000;
 let openHistory=[]; // {id,alias,text,at}
@@ -42,7 +45,8 @@ const BAD=['fuck','shit','bitch','bastard','asshole','dick','pussy','whore','slu
 const offences=new Map();
 const msgTimes=new Map();
 function ipHash(socket){const ip=(socket.handshake.headers['x-forwarded-for']||socket.handshake.address||'').split(',')[0].trim();return crypto.createHash('sha256').update(ip).digest('hex').slice(0,16);}
-function isBanned(socket){const o=offences.get(ipHash(socket));return o&&o.until>Date.now();}
+function isBanned(socket){const h=ipHash(socket);const o=offences.get(h);return (o&&o.until>Date.now())||(manualBans.get(h)||0)>Date.now();}
+function isHashBanned(h){const o=offences.get(h);return !!((o&&o.until>Date.now())||(manualBans.get(h)||0)>Date.now());}
 function addOffence(socket){const h=ipHash(socket);const o=offences.get(h)||{count:0,until:0};o.count++;if(o.count>=3)o.until=Date.now()+10*60*1000;offences.set(h,o);return o;}
 function maskBad(text){let hit=false;let out=text;for(const w of BAD){const re=new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');if(re.test(out)){hit=true;out=out.replace(re,'***');}}return{out,hit};}
 
@@ -62,21 +66,43 @@ const LINK_WARNING='Links, emails and phone numbers are not allowed here — kee
 function stats(){return{online:io.engine.clientsCount,chats:Math.floor(partner.size/2),open:openMembers.size};}
 function emitStats(){io.emit('stats',stats());io.emit('online',io.engine.clientsCount);}
 app.get('/health',(req,res)=>res.json({ok:true,...stats()}));
-
+// ---------- Admin dashboard (ADMIN_KEY env, header x-admin-key) ----------
+function adminOk(req){const key=process.env.ADMIN_KEY;if(!key)return false;const given=String(req.headers['x-admin-key']||'');try{return given.length===key.length&&crypto.timingSafeEqual(Buffer.from(given),Buffer.from(key));}catch(e){return false;}}
+function requireAdmin(req,res,next){if(!process.env.ADMIN_KEY)return res.status(503).json({error:'ADMIN_KEY env is not set on the server'});if(!adminOk(req))return res.status(401).json({error:'Wrong admin key'});next();}
+function adminStats(){const now=Date.now();let bans=0;for(const [,u] of manualBans)if(u>now)bans++;for(const [,o] of offences)if(o.until>now)bans++;return{...stats(),queue:queue.length,reports:reports.length,openReports:reports.filter(r=>r.status==='open').length,activeBans:bans,uptimeSec:Math.floor(process.uptime())};}
+app.get('/api/admin/stats',requireAdmin,(req,res)=>res.json(adminStats()));
+app.get('/api/admin/reports',requireAdmin,(req,res)=>res.json({reports:[...reports].reverse().map(r=>({...r,banned:isHashBanned(r.reportedHash)}))}));
+app.post('/api/admin/ban',requireAdmin,(req,res)=>{const h=String((req.body||{}).hash||'');const mins=Math.min(Math.max(Number((req.body||{}).minutes)||60,1),60*24*30);if(!/^[a-f0-9]{16}$/.test(h))return res.status(400).json({error:'Bad hash'});manualBans.set(h,Date.now()+mins*60*1000);for(const sck of io.sockets.sockets.values())if(ipHash(sck)===h){endChat(sck);leaveOpen(sck);sck.emit('banned');}res.json({ok:true,hash:h,minutes:mins});});
+app.post('/api/admin/unban',requireAdmin,(req,res)=>{const h=String((req.body||{}).hash||'');manualBans.delete(h);const o=offences.get(h);if(o){o.until=0;o.count=0;}res.json({ok:true,hash:h});});
+app.post('/api/admin/reports/:id/resolve',requireAdmin,(req,res)=>{const r=reports.find(x=>x.id===Number(req.params.id));if(!r)return res.status(404).json({error:'Not found'});r.status='resolved';res.json({ok:true});});
+app.get('/admin',(req,res)=>{res.type('html').send(ADMIN_HTML);});
+const ADMIN_HTML=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIU_ADDA Admin</title><style>body{font-family:system-ui;background:#0a0a12;color:#e2e8f0;margin:0;padding:20px}h1{font-size:22px}.card{background:#ffffff10;border:1px solid #ffffff24;border-radius:16px;padding:16px;margin:14px 0}input,button{padding:10px 14px;border-radius:10px;border:1px solid #ffffff33;background:#111827;color:#fff}button{cursor:pointer;font-weight:700}.grid{display:flex;gap:10px;flex-wrap:wrap}.stat{background:#ffffff10;border-radius:12px;padding:12px 16px}.stat b{display:block;font-size:22px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid #ffffff1a;text-align:left;vertical-align:top}.err{color:#fda4af}</style></head><body>
+<h1>DIU_ADDA — Report Dashboard</h1>
+<div class="card" id="login"><p>Enter the ADMIN_KEY set in Render environment variables.</p><input type="password" id="key" placeholder="Admin key"> <button onclick="login()">Open dashboard</button> <span class="err" id="err"></span></div>
+<div id="dash" style="display:none"><div class="grid" id="stats"></div><div class="card"><button onclick="load()">Refresh</button> <button onclick="logout()">Logout</button><h3>Reports (in-memory, reset on restart)</h3><div id="reports"></div></div></div>
+<script>
+let K=sessionStorage.getItem('adminKey')||'';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(p,m){const r=await fetch(p,{method:m||'GET',headers:{'x-admin-key':K,'content-type':'application/json'}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d;}
+async function login(){K=document.getElementById('key').value;try{await api('/api/admin/stats');sessionStorage.setItem('adminKey',K);show();}catch(e){document.getElementById('err').textContent=e.message;}}
+function logout(){sessionStorage.removeItem('adminKey');location.reload();}
+function show(){document.getElementById('login').style.display='none';document.getElementById('dash').style.display='block';load();}
+async function load(){try{const s=await api('/api/admin/stats');document.getElementById('stats').innerHTML=[['Online',s.online],['Chats',s.chats],['Bro Cafe',s.open],['Queue',s.queue],['Reports',s.reports],['Open reports',s.openReports],['Active bans',s.activeBans]].map(x=>'<div class="stat"><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
+const d=await api('/api/admin/reports');document.getElementById('reports').innerHTML=d.reports.length?'<table><tr><th>Time</th><th>Reported</th><th>By</th><th>Reason</th><th>Status</th><th>Action</th></tr>'+d.reports.map(r=>'<tr><td>'+esc(new Date(r.at).toLocaleString())+'</td><td>'+esc(r.reportedAlias)+'<br><small>'+esc(r.reportedHash)+(r.banned?' · BANNED':'')+'</small></td><td>'+esc(r.reporterAlias)+'</td><td>'+esc(r.reason)+'</td><td>'+esc(r.status)+'</td><td>'+(r.banned?'<button onclick="act(\'/api/admin/unban\',\''+r.reportedHash+'\')">Unban</button>':'<button onclick="act(\'/api/admin/ban\',\''+r.reportedHash+'\')">Ban 60m</button>')+' <button onclick="resolveR('+r.id+')">Resolve</button></td></tr>').join('')+'</table>':'No reports yet.';}catch(e){alert(e.message);}}
+async function act(p,hash){await fetch(p,{method:'POST',headers:{'x-admin-key':K,'content-type':'application/json'},body:JSON.stringify({hash,minutes:60})});load();}
+async function resolveR(id){await fetch('/api/admin/reports/'+id+'/resolve',{method:'POST',headers:{'x-admin-key':K}});load();}
+if(K)show();
+</script></body></html>`;
 function cleanQueue(){queue=queue.filter(q=>io.sockets.sockets.has(q.id)&&!partner.has(q.id));}
 function tryMatch(socket){
   cleanQueue();
   const myBlocked=blocked.get(socket.id)||new Set();
   const myTags=tagsOf.get(socket.id)||[];
-  const me=prefsOf.get(socket.id)||{mode:'anyone',verifiedOnly:false};
+  const me=prefsOf.get(socket.id)||{mode:'anyone'};
   const ok=q=>{
     if(q.id===socket.id||myBlocked.has(q.id)||(blocked.get(q.id)||new Set()).has(socket.id)) return false;
     // mode: specific modes only meet the same mode or "Anyone"
-    if(!(me.mode==='anyone'||q.mode==='anyone'||me.mode===q.mode)) return false;
-    // DIU preference pool: if either side opted in, both must have opted in.
-    // NOTE: preference flag only — no real email verification behind it yet.
-    if(me.verifiedOnly!==q.verifiedOnly) return false;
-    return true;
+    if(!(me.mode==='anyone'||q.mode==='anyone'||me.mode===q.mode)) return false;    return true;
   };
   // rank: exact mode match first, then shared interests, then longest waiting
   let best=-1,bestScore=-1;
@@ -88,7 +114,7 @@ function tryMatch(socket){
     if(score>bestScore){bestScore=score;best=i;}
   });
   if(best===-1){
-    if(!queue.some(q=>q.id===socket.id)) queue.push({id:socket.id,tags:myTags,mode:me.mode,verifiedOnly:me.verifiedOnly,at:Date.now()});
+    if(!queue.some(q=>q.id===socket.id)) queue.push({id:socket.id,tags:myTags,mode:me.mode,at:Date.now()});
     socket.emit('waiting'); emitStats(); return;
   }
   const otherId=queue.splice(best,1)[0].id;
@@ -139,9 +165,8 @@ io.on('connection',socket=>{
     const t=Array.isArray(d&&d.tags)?d.tags:[];
     tagsOf.set(socket.id,[...new Set(t.map(x=>String(x).slice(0,24)))].slice(0,5));
     const mode=['anyone','just','study'].includes(d&&d.mode)?d.mode:'anyone';
-    prefsOf.set(socket.id,{mode,verifiedOnly:!!(d&&d.verifiedOnly)});
-  };
-  socket.on('start',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setPrefs(d); endChat(socket); tryMatch(socket); });
+    prefsOf.set(socket.id,{mode});
+  };  socket.on('start',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setPrefs(d); endChat(socket); tryMatch(socket); });
   socket.on('next',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setPrefs(d); endChat(socket); tryMatch(socket); });
   socket.on('leave',()=>{ endChat(socket); socket.emit('left'); });
   socket.on('message',data=>{
@@ -172,10 +197,13 @@ io.on('connection',socket=>{
     const pid=partner.get(socket.id); if(!pid) return;
     const p=io.sockets.sockets.get(pid); if(p) p.emit('typing',!!isTyping);
   });
-  socket.on('report',()=>{
+  socket.on('report',d=>{
     const pid=partner.get(socket.id);
     if(pid){
-      reports.push({at:new Date().toISOString()}); const rp=io.sockets.sockets.get(pid); if(rp)addOffence(rp);
+      const reason=String((d&&d.reason)||'No reason given').slice(0,200);
+      reports.push({id:++reportSeq,at:new Date().toISOString(),reason,room:'1-to-1',reportedAlias:(aliasOf.get(pid)||{}).name||'Stranger',reporterAlias:(aliasOf.get(socket.id)||{}).name||'Stranger',reportedHash:ipHash(io.sockets.sockets.get(pid)||socket),status:'open'});
+      if(reports.length>500)reports.splice(0,reports.length-500);
+      const rp=io.sockets.sockets.get(pid); if(rp)addOffence(rp);
       if(!blocked.has(socket.id)) blocked.set(socket.id,new Set());
       blocked.get(socket.id).add(pid);
       if(!blocked.has(pid)) blocked.set(pid,new Set());
@@ -189,7 +217,7 @@ io.on('connection',socket=>{
     if(isBanned(socket)){socket.emit('banned');return;}
     pruneOpen();
     if(!openMembers.has(socket.id)){
-      openMembers.set(socket.id,makeAlias());
+      const a=makeAlias();openMembers.set(socket.id,a);
       socket.join('bro-cafe');
     }
     socket.emit('open_joined',{you:openMembers.get(socket.id),history:openHistory,count:openMembers.size});
@@ -198,9 +226,12 @@ io.on('connection',socket=>{
   socket.on('open_message',data=>{
     const alias=openMembers.get(socket.id); if(!alias) return;
     const rawText=(data&&typeof data==='object')?data.text:data;
+    const quoteId=(data&&typeof data==='object'&&data.quoteId)?String(data.quoteId).slice(0,32):null;
     const msg=guardMessage(socket,rawText); if(msg===null) return;
     pruneOpen();
-    const entry={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),alias,text:msg,at:Date.now()};
+    let quote=null;
+    if(quoteId){const q=openHistory.find(m=>m.id===quoteId);if(q)quote={id:quoteId,text:String(q.text).slice(0,160),aliasName:q.alias&&q.alias.name?q.alias.name:'Stranger'};}
+    const entry={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),alias,text:msg,at:Date.now(),quote};
     openHistory.push(entry);
     if(openHistory.length>500) openHistory=openHistory.slice(-500);
     io.to('bro-cafe').emit('open_message',entry);
