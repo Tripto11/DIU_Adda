@@ -4,7 +4,13 @@ const {Server}=require('socket.io');
 const path=require('path');
 const app=express();
 const server=http.createServer(app);
-const io=new Server(server,{cors:{origin:'*'}});
+const io=new Server(server,{cors:{origin:'*'},
+  // Keep-alive tuning: ping often so mobile networks / proxies don't silently
+  // drop an idle chat after a few minutes; allow a generous pong window.
+  pingInterval:15000,pingTimeout:60000,
+  // Socket.io's own short-window recovery (restores missed packets), plus our
+  // longer session grace below for real network drops.
+  connectionStateRecovery:{maxDisconnectionDuration:2*60*1000,skipMiddlewares:true}});
 app.use(express.json({limit:'16kb'}));
 app.use(express.static(path.join(__dirname,'public')));
 
@@ -32,6 +38,23 @@ const blocked=new Map();
 const reports=[]; // in-memory: {id,at,reason,room,reportedAlias,reporterAlias,reportedHash,status}
 const manualBans=new Map(); // ipHash -> until timestamp
 let reportSeq=0;
+// ---------- Sessions: a chat survives temporary disconnects ----------
+// Identity is a client-generated session id (sessionStorage), not socket.id,
+// so a dropped/reconnected socket resumes the same chat instead of ending it.
+const GRACE_MS=4*60*1000; // partner waits this long for a reconnect
+const sessions=new Map(); // sid -> {sid,socketId,hash,timer,pending[]}
+function sockOf(sid){const sess=sessions.get(sid);return sess&&sess.socketId?io.sockets.sockets.get(sess.socketId):null;}
+function destroySession(sid){
+  const sess=sessions.get(sid); if(!sess) return;
+  clearTimeout(sess.timer); sessions.delete(sid);
+  endChat({data:{sid}}); // notifies partner only now, after grace expired
+  queue=queue.filter(q=>q.id!==sid);
+  openMembers.delete(sid);
+  blocked.delete(sid); tagsOf.delete(sid); prefsOf.delete(sid); aliasOf.delete(sid); msgTimes.delete(sid);
+  for(const [mid,owner] of msgOwner) if(owner===sid) msgOwner.delete(mid);
+  for(const [mid,m] of msgStore) if(m.sender===sid||m.recipient===sid) msgStore.delete(mid);
+  emitStats();
+}
 // Bro Cafe group room (in-memory only, messages vanish after 6 hours)
 const OPEN_TTL=6*60*60*1000;
 let openHistory=[]; // {id,alias,text,at}
@@ -93,14 +116,16 @@ async function act(p,hash){await fetch(p,{method:'POST',headers:{'x-admin-key':K
 async function resolveR(id){await fetch('/api/admin/reports/'+id+'/resolve',{method:'POST',headers:{'x-admin-key':K}});load();}
 if(K)show();
 </script></body></html>`;
-function cleanQueue(){queue=queue.filter(q=>io.sockets.sockets.has(q.id)&&!partner.has(q.id));}
+function cleanQueue(){queue=queue.filter(q=>sessions.has(q.id)&&!partner.has(q.id));}
 function tryMatch(socket){
   cleanQueue();
-  const myBlocked=blocked.get(socket.id)||new Set();
-  const myTags=tagsOf.get(socket.id)||[];
-  const me=prefsOf.get(socket.id)||{mode:'anyone'};
+  const sid=socket.data.sid;
+  const myBlocked=blocked.get(sid)||new Set();
+  const myTags=tagsOf.get(sid)||[];
+  const me=prefsOf.get(sid)||{mode:'anyone'};
   const ok=q=>{
-    if(q.id===socket.id||myBlocked.has(q.id)||(blocked.get(q.id)||new Set()).has(socket.id)) return false;
+    if(q.id===sid||myBlocked.has(q.id)||(blocked.get(q.id)||new Set()).has(sid)) return false;
+    if(!sockOf(q.id)) return false; // don't match someone mid-reconnect
     // mode: specific modes only meet the same mode or "Anyone"
     if(!(me.mode==='anyone'||q.mode==='anyone'||me.mode===q.mode)) return false;    return true;
   };
@@ -114,27 +139,28 @@ function tryMatch(socket){
     if(score>bestScore){bestScore=score;best=i;}
   });
   if(best===-1){
-    if(!queue.some(q=>q.id===socket.id)) queue.push({id:socket.id,tags:myTags,mode:me.mode,at:Date.now()});
+    if(!queue.some(q=>q.id===sid)) queue.push({id:sid,tags:myTags,mode:me.mode,at:Date.now()});
     socket.emit('waiting'); emitStats(); return;
   }
   const otherId=queue.splice(best,1)[0].id;
-  const other=io.sockets.sockets.get(otherId);
+  const other=sockOf(otherId);
   if(!other){ tryMatch(socket); return; }
-  partner.set(socket.id,otherId); partner.set(otherId,socket.id);
+  partner.set(sid,otherId); partner.set(otherId,sid);
   const myAlias=makeAlias(),theirAlias=makeAlias(myAlias.name);
-  aliasOf.set(socket.id,myAlias); aliasOf.set(otherId,theirAlias);
+  aliasOf.set(sid,myAlias); aliasOf.set(otherId,theirAlias);
   const shared=myTags.filter(t=>(tagsOf.get(otherId)||[]).includes(t));
   socket.emit('matched',{shared,you:myAlias,partner:theirAlias,mode:me.mode});
   other.emit('matched',{shared,you:theirAlias,partner:myAlias,mode:(prefsOf.get(otherId)||{}).mode||'anyone'});
   emitStats();
 }
 function endChat(socket,notify=true){
-  const pid=partner.get(socket.id);
-  queue=queue.filter(q=>q.id!==socket.id);
+  const sid=socket.data.sid;
+  const pid=partner.get(sid);
+  queue=queue.filter(q=>q.id!==sid);
   if(pid){
-    partner.delete(socket.id); partner.delete(pid);
-    aliasOf.delete(socket.id); aliasOf.delete(pid);
-    if(notify){ const p=io.sockets.sockets.get(pid); if(p) p.emit('partner_left'); }
+    partner.delete(sid); partner.delete(pid);
+    aliasOf.delete(sid); aliasOf.delete(pid);
+    if(notify){ const p=sockOf(pid); if(p) p.emit('partner_left'); }
   }
   emitStats();
 }
@@ -142,7 +168,7 @@ function endChat(socket,notify=true){
 function guardMessage(socket,raw){
   let msg=String(raw||'').slice(0,1000).trim(); if(!msg) return null;
   if(isBanned(socket)){socket.emit('banned');return null;}
-  const now=Date.now();const times=(msgTimes.get(socket.id)||[]).filter(t=>now-t<10000);times.push(now);msgTimes.set(socket.id,times);
+  const now=Date.now();const times=(msgTimes.get(socket.data.sid)||[]).filter(t=>now-t<10000);times.push(now);msgTimes.set(socket.data.sid,times);
   if(times.length>12){socket.emit('warning','Slow down — too many messages. Spam is not allowed.');socket.emit('message_blocked');return null;}
   if(hasLinkOrNumber(msg)){socket.emit('warning',LINK_WARNING);socket.emit('message_blocked');return null;}
   const {out,hit}=maskBad(msg);
@@ -155,59 +181,88 @@ function guardMessage(socket,raw){
   return msg;
 }
 function leaveOpen(socket){
-  if(openMembers.delete(socket.id)){ socket.leave('bro-cafe'); emitStats(); }
+  if(openMembers.delete(socket.data.sid)){ socket.leave('bro-cafe'); emitStats(); }
 }
 
 io.on('connection',socket=>{
+  const sid=String((socket.handshake.auth&&socket.handshake.auth.sessionId)||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,64)||socket.id;
+  socket.data.sid=sid;
+  let sess=sessions.get(sid);
+  const isResume=!!sess;
+  if(!sess){ sess={sid,socketId:socket.id,hash:ipHash(socket),timer:null,pending:[]}; sessions.set(sid,sess); }
+  else{
+    clearTimeout(sess.timer); sess.timer=null;
+    const old=io.sockets.sockets.get(sess.socketId);
+    if(old&&old.id!==socket.id) old.disconnect(true); // same session, newer socket wins
+    sess.socketId=socket.id; sess.hash=ipHash(socket);
+  }
   emitStats();
   socket.emit('stats',stats());
+  if(isResume){
+    const pid=partner.get(sid);
+    if(pid&&aliasOf.get(sid)){
+      socket.emit('resumed',{you:aliasOf.get(sid),partner:aliasOf.get(pid)});
+      const p=sockOf(pid); if(p) p.emit('partner_back');
+    }else if(openMembers.has(sid)){
+      socket.join('bro-cafe');
+      socket.emit('open_resumed',{you:openMembers.get(sid),count:openMembers.size});
+    }else if(queue.some(q=>q.id===sid)){
+      socket.emit('waiting'); tryMatch(socket);
+    }else{
+      socket.emit('session_lost'); // server restarted / grace expired
+    }
+    if(sess.pending.length){ const pend=sess.pending.splice(0); pend.forEach(m=>socket.emit('message',m)); }
+  }
+  socket.on('ping_alive',()=>{}); // client heartbeat keeps proxies awake
   const setPrefs=d=>{
     const t=Array.isArray(d&&d.tags)?d.tags:[];
-    tagsOf.set(socket.id,[...new Set(t.map(x=>String(x).slice(0,24)))].slice(0,5));
+    tagsOf.set(sid,[...new Set(t.map(x=>String(x).slice(0,24)))].slice(0,5));
     const mode=['anyone','just','study'].includes(d&&d.mode)?d.mode:'anyone';
-    prefsOf.set(socket.id,{mode});
+    prefsOf.set(sid,{mode});
   };  socket.on('start',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setPrefs(d); endChat(socket); tryMatch(socket); });
   socket.on('next',d=>{ if(isBanned(socket)){socket.emit('banned');return;} setPrefs(d); endChat(socket); tryMatch(socket); });
   socket.on('leave',()=>{ endChat(socket); socket.emit('left'); });
   socket.on('message',data=>{
-    const pid=partner.get(socket.id); if(!pid) return;
+    const pid=partner.get(sid); if(!pid) return;
     const rawText=(data&&typeof data==='object')?data.text:data;
     const quoteId=(data&&typeof data==='object'&&data.quoteId)?String(data.quoteId).slice(0,32):null;
     const msg=guardMessage(socket,rawText); if(msg===null) return;
     const payload={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),text:msg,at:Date.now()};
     let quote=null;
-    if(quoteId){const q=msgStore.get(quoteId);if(q&&((q.sender===socket.id&&q.recipient===pid)||(q.sender===pid&&q.recipient===socket.id)))quote={id:quoteId,text:String(q.text).slice(0,160),sender:q.sender};}
-    msgOwner.set(payload.id,socket.id);
-    msgStore.set(payload.id,{sender:socket.id,recipient:pid,text:msg});
+    if(quoteId){const q=msgStore.get(quoteId);if(q&&((q.sender===sid&&q.recipient===pid)||(q.sender===pid&&q.recipient===sid)))quote={id:quoteId,text:String(q.text).slice(0,160),sender:q.sender};}
+    msgOwner.set(payload.id,sid);
+    msgStore.set(payload.id,{sender:sid,recipient:pid,text:msg});
     if(msgOwner.size>1000) msgOwner.delete(msgOwner.keys().next().value);
     if(msgStore.size>1000) msgStore.delete(msgStore.keys().next().value);
     const mine=p=>quote?{id:quote.id,text:quote.text,mine:quote.sender===p}:null;
-    socket.emit('sent',{...payload,quote:mine(socket.id)});
-    const p=io.sockets.sockets.get(pid); if(p) p.emit('message',{...payload,quote:mine(pid)});
+    socket.emit('sent',{...payload,quote:mine(sid)});
+    const p=sockOf(pid);
+    if(p) p.emit('message',{...payload,quote:mine(pid)});
+    else{ const ps=sessions.get(pid); if(ps&&ps.pending.length<50) ps.pending.push({...payload,quote:mine(pid)}); } // delivered on reconnect
   });
   socket.on('seen',d=>{
-    const pid=partner.get(socket.id); if(!pid||!d) return;
+    const pid=partner.get(sid); if(!pid||!d) return;
     const raw=Array.isArray(d.ids)?d.ids:(d.id?[d.id]:[]);
     const ids=[...new Set(raw.map(x=>String(x).slice(0,32)))].filter(id=>msgOwner.get(id)===pid).slice(0,100);
     if(!ids.length) return;
     ids.forEach(id=>msgOwner.delete(id));
-    const p=io.sockets.sockets.get(pid); if(p) p.emit('seen',{ids});
+    const p=sockOf(pid); if(p) p.emit('seen',{ids});
   });
   socket.on('typing',isTyping=>{
-    const pid=partner.get(socket.id); if(!pid) return;
-    const p=io.sockets.sockets.get(pid); if(p) p.emit('typing',!!isTyping);
+    const pid=partner.get(sid); if(!pid) return;
+    const p=sockOf(pid); if(p) p.emit('typing',!!isTyping);
   });
   socket.on('report',d=>{
-    const pid=partner.get(socket.id);
+    const pid=partner.get(sid);
     if(pid){
       const reason=String((d&&d.reason)||'No reason given').slice(0,200);
-      reports.push({id:++reportSeq,at:new Date().toISOString(),reason,room:'1-to-1',reportedAlias:(aliasOf.get(pid)||{}).name||'Stranger',reporterAlias:(aliasOf.get(socket.id)||{}).name||'Stranger',reportedHash:ipHash(io.sockets.sockets.get(pid)||socket),status:'open'});
+      reports.push({id:++reportSeq,at:new Date().toISOString(),reason,room:'1-to-1',reportedAlias:(aliasOf.get(pid)||{}).name||'Stranger',reporterAlias:(aliasOf.get(sid)||{}).name||'Stranger',reportedHash:(sessions.get(pid)||{}).hash||ipHash(socket),status:'open'});
       if(reports.length>500)reports.splice(0,reports.length-500);
-      const rp=io.sockets.sockets.get(pid); if(rp)addOffence(rp);
-      if(!blocked.has(socket.id)) blocked.set(socket.id,new Set());
-      blocked.get(socket.id).add(pid);
+      const rp=sockOf(pid); if(rp)addOffence(rp);
+      if(!blocked.has(sid)) blocked.set(sid,new Set());
+      blocked.get(sid).add(pid);
       if(!blocked.has(pid)) blocked.set(pid,new Set());
-      blocked.get(pid).add(socket.id);
+      blocked.get(pid).add(sid);
     }
     endChat(socket);
     socket.emit('reported');
@@ -216,15 +271,15 @@ io.on('connection',socket=>{
   socket.on('open_join',()=>{
     if(isBanned(socket)){socket.emit('banned');return;}
     pruneOpen();
-    if(!openMembers.has(socket.id)){
-      const a=makeAlias();openMembers.set(socket.id,a);
+    if(!openMembers.has(sid)){
+      const a=makeAlias();openMembers.set(sid,a);
       socket.join('bro-cafe');
     }
-    socket.emit('open_joined',{you:openMembers.get(socket.id),history:openHistory,count:openMembers.size});
+    socket.emit('open_joined',{you:openMembers.get(sid),history:openHistory,count:openMembers.size});
     emitStats();
   });
   socket.on('open_message',data=>{
-    const alias=openMembers.get(socket.id); if(!alias) return;
+    const alias=openMembers.get(sid); if(!alias) return;
     const rawText=(data&&typeof data==='object')?data.text:data;
     const quoteId=(data&&typeof data==='object'&&data.quoteId)?String(data.quoteId).slice(0,32):null;
     const msg=guardMessage(socket,rawText); if(msg===null) return;
@@ -238,10 +293,16 @@ io.on('connection',socket=>{
   });
   socket.on('open_leave',()=>{ leaveOpen(socket); socket.emit('open_left'); });
   socket.on('disconnect',()=>{
-    endChat(socket); leaveOpen(socket);
-    blocked.delete(socket.id); tagsOf.delete(socket.id); prefsOf.delete(socket.id); aliasOf.delete(socket.id); msgTimes.delete(socket.id);
-    for(const [mid,owner] of msgOwner) if(owner===socket.id) msgOwner.delete(mid);
-    for(const [mid,m] of msgStore) if(m.sender===socket.id||m.recipient===socket.id) msgStore.delete(mid);
+    const sess=sessions.get(sid);
+    if(!sess||sess.socketId!==socket.id) return; // replaced by a newer socket
+    sess.socketId=null;
+    // Don't end the chat yet: the partner sees "reconnecting" and the session
+    // (chat, queue spot, Bro Cafe alias) is held for GRACE_MS.
+    const pid=partner.get(sid);
+    if(pid){ const p=sockOf(pid); if(p){ p.emit('partner_reconnecting'); p.emit('typing',false); } }
+    clearTimeout(sess.timer);
+    sess.timer=setTimeout(()=>destroySession(sid),GRACE_MS);
+    if(sess.timer.unref) sess.timer.unref();
     emitStats();
   });
 });
